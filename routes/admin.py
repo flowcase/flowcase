@@ -437,7 +437,10 @@ def api_admin_delete_user():
 	
 	if user.protected:
 		return jsonify({"success": False, "error": "This user is protected. Protected users cannot be deleted."}), 400
-	
+
+	if not can_grant(current_user, group_permissions(user.get_groups())):
+		return jsonify({"success": False, "error": "You cannot delete a user with access that you do not have yourself"}), 403
+
 	# Delete the instances first, so none is left without an owner if this is interrupted
 	for instance in DropletInstance.query.filter_by(user_id=user_id).all():
 		utils.docker.remove_instance_runtime(instance.id)
@@ -504,7 +507,10 @@ def api_admin_edit_group():
 	new_display_name = request.json.get('display_name')
 	if not new_display_name:
 		return jsonify({"success": False, "error": "Display Name is required"}), 400
-	
+
+	if not can_grant(current_user, group_permissions([group.id])):
+		return jsonify({"success": False, "error": "You cannot edit a group with permissions that you do not have yourself"}), 403
+
 	# Only what was sent changes, so a caller that does not know a permission cannot remove it
 	names = [column.name for column in Group.__table__.columns if column.name.startswith('perm_')]
 	permissions = {name: bool(request.json[name]) for name in names if name in request.json}
@@ -545,7 +551,10 @@ def api_admin_delete_group():
  
 	if group.protected:
 		return jsonify({"success": False, "error": "This group is protected. Protected groups cannot be deleted."}), 400
- 
+
+	if not can_grant(current_user, group_permissions([group.id])):
+		return jsonify({"success": False, "error": "You cannot delete a group with permissions that you do not have yourself"}), 403
+
 	db.session.delete(group)
 	db.session.commit()
  
