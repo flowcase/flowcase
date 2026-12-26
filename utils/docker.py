@@ -1,5 +1,6 @@
 import re
 import os
+import shutil
 import docker
 from utils.logger import log
 from __init__ import __version__
@@ -109,7 +110,7 @@ def cleanup_containers(app=None):
 						except Exception as e:
 							print(f"Error restarting container {container.name}: {str(e)}")
 		
-		# Drop instances whose container is gone, and nginx configs without a live instance
+		# Drop instances whose container is gone, and nginx files without a live instance
 		if app:
 			from __init__ import db
 			with app.app_context():
@@ -121,9 +122,10 @@ def cleanup_containers(app=None):
 			conf_dir = "/flowcase/nginx/containers.d"
 			if os.path.isdir(conf_dir):
 				for name in os.listdir(conf_dir):
-					if name.endswith(".conf") and name[:-5] not in kept_ids:
-						print(f"Removing stale nginx config {name}")
-						os.remove(os.path.join(conf_dir, name))
+					if name != ".gitkeep" and name.removesuffix(".conf") not in kept_ids:
+						print(f"Removing stale nginx files {name}")
+						path = os.path.join(conf_dir, name)
+						shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
 
 		print(f"Container cleanup complete: {flowcase_containers} flowcase containers found, {orphaned_containers} orphaned containers removed, {restarted_containers} containers restarted")
 							
@@ -131,7 +133,7 @@ def cleanup_containers(app=None):
 		print(f"Error in container cleanup: {str(e)}")
 
 def remove_instance_runtime(instance_id):
-	"""Remove an instance's container and nginx config. Does not touch the database row."""
+	"""Remove an instance's container, nginx config and viewer files. Does not touch the database row."""
 	if docker_client:
 		try:
 			docker_client.containers.get(f"flowcase_generated_{instance_id}").remove(force=True)
@@ -143,8 +145,11 @@ def remove_instance_runtime(instance_id):
 		conf = f"/flowcase/nginx/containers.d/{instance_id}.conf"
 		if os.path.exists(conf):
 			os.remove(conf)
+		viewer = conf.removesuffix(".conf")
+		if os.path.exists(viewer):
+			shutil.rmtree(viewer)
 	except Exception as e:
-		log("ERROR", f"Error removing nginx config for instance {instance_id}: {str(e)}")
+		log("ERROR", f"Error removing nginx files for instance {instance_id}: {str(e)}")
 
 def full_image_name(registry, image):
 	"""The name Docker uses for a droplet's image; a missing tag means latest, as in docker pull"""

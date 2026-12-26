@@ -279,7 +279,7 @@ def logout():
 def droplet_connect(instance_id):
 	"""
 	nginx auth_request target for /desktop/<instance_id>/...
-	Allows the instance owner (or someone who can edit instances) using the normal login session.
+	Allows only the instance owner, using the normal login session.
 	"""
 	from utils.permissions import can_access_instance
 

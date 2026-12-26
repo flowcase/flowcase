@@ -1,5 +1,7 @@
+import io
 import os
 import re
+import tarfile
 import time
 import base64
 import json
@@ -15,7 +17,7 @@ from __init__ import db, __version__
 from models.droplet import Droplet, DropletInstance
 from models.user import User, Group
 from utils.logger import log
-from utils.permissions import can_access_instance, can_use_droplet
+from utils.permissions import Permissions, can_access_instance, can_use_droplet
 import utils.docker
 import utils.settings
 import threading
@@ -159,7 +161,7 @@ def request_new_instance():
 		
 		# Create container with the specific network
 		if not isGuacDroplet:
-			container = utils.docker.docker_client.containers.run(
+			container = utils.docker.docker_client.containers.create(
 				image=utils.docker.full_image_name(registry, image),
 				name=name,
 				environment={"DISPLAY": ":1", "VNC_PW": instance.secret, "VNC_RESOLUTION": resolution},
@@ -170,6 +172,10 @@ def request_new_instance():
 				pids_limit=4096,
 				mounts=[volume_mount] if volume_mount else None,
 			)
+			error = "Failed to copy the desktop viewer from the image."
+			save_viewer_files(container, instance.id)
+			error = "Failed to start container."
+			container.start()
 		else: # Guacamole droplet
 			container = utils.docker.docker_client.containers.run(
 				image=image,
@@ -271,6 +277,14 @@ def write_nginx_config(instance: DropletInstance, nginx_config: str):
 	with open(f"/flowcase/nginx/containers.d/{instance.id}.conf", "w") as f:
 		f.write(nginx_config)
 
+def save_viewer_files(container, instance_id: str):
+	"""Copy the viewer pages for nginx to serve. Call before the container starts: users have root inside and could change them"""
+	chunks, _ = container.get_archive("/usr/share/kasmvnc/www")
+	with tarfile.open(fileobj=io.BytesIO(b"".join(chunks))) as tar:
+		# www/Downloads links to the user's home folder, nginx still gets that from the container
+		tar.extractall(f"/flowcase/nginx/containers.d/{instance_id}",
+			filter=lambda member, path: None if member.name.startswith("www/Downloads") else tarfile.data_filter(member, path))
+
 def reload_nginx():
 	nginx_container = utils.docker.docker_client.containers.get("flowcase-nginx")
 	result = nginx_container.exec_run("nginx -s reload")
@@ -368,7 +382,7 @@ def stop_instance(instance_id: str):
 	if not instance:
 		return jsonify({"success": False, "error": "Instance not found"}), 404
 
-	if not can_access_instance(current_user, instance):
+	if not can_access_instance(current_user, instance) and not current_user.has_permission(Permissions.EDIT_INSTANCES):
 		return jsonify({"success": False, "error": "Unauthorized"}), 403
 
 	utils.docker.remove_instance_runtime(instance.id)

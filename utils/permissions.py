@@ -53,5 +53,5 @@ def can_use_droplet(user, droplet):
 	return any(gid in droplet_groups for gid in user_groups)
 
 def can_access_instance(user, instance):
-	"""Owners can use their own instance; users who can edit instances can use any"""
-	return instance.user_id == user.id or user.has_permission(Permissions.EDIT_INSTANCES)
+	"""Only the owner can open a desktop. Its content is controlled by that user, so nobody else should load it"""
+	return instance.user_id == user.id
