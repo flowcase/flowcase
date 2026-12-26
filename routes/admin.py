@@ -377,44 +377,35 @@ def api_admin_edit_user():
 	if " " in username:
 		return jsonify({"success": False, "error": "Username cannot contain spaces"}), 400
 	
-	# Checked before the user is changed. Joined and split again, so an id containing a comma cannot hide a second group
-	affected_groups = ','.join(str(group) for group in request.json.get('groups') or []).split(',')
+	# Convert username to lowercase for case-insensitive handling
+	username = username.lower()
+	requested_groups = [str(group) for group in request.json.get('groups') or []]
+
+	# Protected users keep their name and stay in the Admin group
+	if not create_new and user.protected:
+		if username != user.username:
+			return jsonify({"success": False, "error": "Cannot change username of protected user"}), 400
+		admin_group = Group.query.filter_by(display_name="Admin", protected=True).first()
+		if admin_group and admin_group.id not in requested_groups:
+			requested_groups.append(admin_group.id)
+
+	groups = ','.join(requested_groups)
+	if not groups:
+		return jsonify({"success": False, "error": "Groups are required"}), 400
+
+	# Checked before the user is changed. The joined string is split again, so an id containing a comma cannot hide a second group
+	affected_groups = groups.split(',')
 	if not create_new:
 		affected_groups += user.get_groups()
 	if not can_grant(current_user, group_permissions(affected_groups)):
 		return jsonify({"success": False, "error": "You cannot give or edit access that you do not have yourself"}), 403
 
-	# Convert username to lowercase for case-insensitive handling
-	user.username = username.lower()
+	existing = User.query.filter_by(username=username).first()
+	if existing and existing is not user:
+		return jsonify({"success": False, "error": "A user with this username already exists"}), 400
 
-	# Special handling for protected users
-	if not create_new and user.protected:
-		# Protected user's username cannot be changed
-		error_msg = "Cannot change username of protected user"
-		return jsonify({"success": False, "error": error_msg}), 400
-		
-		# Get requested groups
-		requested_groups = request.json.get('groups', [])
-		
-		# Special handling for admin user - ensure they remain in Admin group
-		if user.username == "admin":
-			admin_group = Group.query.filter_by(display_name="Admin").first()
-			if admin_group and admin_group.id not in requested_groups:
-				# Add admin group back if it was removed
-				requested_groups.append(admin_group.id)
-	else:
-		# For non-protected users, just use the requested groups
-		requested_groups = request.json.get('groups', [])
-	
-	# Build groups string
-	groups_string = ""
-	for group in requested_groups:
-		groups_string += f'{group},'
-	user.groups = groups_string[:-1] if groups_string else ""
-	
-	if not user.groups or user.groups == "" or user.groups == "]":
-		return jsonify({"success": False, "error": "Groups are required"}), 400
-
+	user.username = username
+	user.groups = groups
 	user.force_password_reset = bool(request.json.get('force_password_reset'))
 
 	# Passwords can only be set here; users change their own through /account/password

@@ -1053,7 +1053,7 @@ function ShowEditUser(user_id = null)
 		<div class="admin-user-groups-container">
 			${admin_groups.map(group => {
 				const isUserInGroup = user_id != null && user.groups.find(user_group => user_group.id == group.id);
-				const isAdminUser = user_id != null && admin_users.find(user => user.id == user_id).username === "admin";
+				const isAdminUser = user_id != null && user.protected; // the server keeps protected users in the Admin group
 				const isAdminGroup = group.display_name === "Admin";
 				
 				return `

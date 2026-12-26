@@ -60,8 +60,8 @@ def before_request():
 		return redirect(url_for('auth.change_password'))
 
 @login_manager.user_loader
-def load_user(user_id):
-	return User.query.get(user_id)
+def load_user(auth_token):
+	return User.query.filter_by(auth_token=auth_token).first()
 
 def user_exists(username):
 	"""Check if a user exists"""
@@ -206,6 +206,7 @@ def login():
 
 		return redirect(url_for('auth.dashboard'))
 	else:
+		log("WARNING", f"Failed login for {username[:80]!r} from {request.remote_addr}")
 		session['error'] = "Invalid username or password."
 		return redirect(url_for('auth.index'))
 
@@ -231,7 +232,10 @@ def change_password():
 		else:
 			current_user.password = bcrypt.generate_password_hash(new_password).decode('utf-8')
 			current_user.force_password_reset = False
+			current_user.auth_token = generate_auth_token()
 			db.session.commit()
+			# Every other login has ended; keep this one
+			login_user(User.query.get(current_user.id), remember='remember_token' in request.cookies)
 			log("INFO", f"User {current_user.username} changed their password")
 			return redirect(url_for('auth.dashboard'))
 

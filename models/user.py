@@ -15,6 +15,9 @@ class User(UserMixin, db.Model):
 	protected = db.Column(db.Boolean, nullable=False, default=False)
 	force_password_reset = db.Column(db.Boolean, nullable=False, default=False)
 	
+	def get_id(self):
+		return self.auth_token
+
 	def has_permission(self, permission):
 		return Permissions.check_permission(self.id, permission)
 
