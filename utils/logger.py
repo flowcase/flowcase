@@ -4,10 +4,9 @@ from __init__ import db
 
 DEBUG = os.environ.get('FLASK_DEBUG') == '1'
 
-def delete_old_logs():
-	"""Delete logs older than 30 days, this should probably be configurable"""
+def delete_old_logs(days):
 	from models.log import Log
-	Log.query.filter(Log.created_at < datetime.utcnow() - timedelta(days=30)).delete()
+	Log.query.filter(Log.created_at < datetime.utcnow() - timedelta(days=days)).delete()
 	db.session.commit()
 
 def log(level: str, message: str):

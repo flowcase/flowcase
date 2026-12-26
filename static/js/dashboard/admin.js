@@ -427,7 +427,7 @@ function AdminChangeTab(tab, element = null)
 			break;
 		case 'settings':
 			header.innerText = "Settings";
-			subtext.innerText = "Configure image pulling, password rules and new droplet defaults.";
+			subtext.innerText = "Configure image pulling, log retention, password rules and new droplet defaults.";
 			ShowAdminSettings(content);
 			break;
 		case 'logs':
@@ -2102,6 +2102,10 @@ function ShowAdminSettings(content)
 				<input type="number" min="0" max="1000" id="admin-setting-max-instances" value="${esc(String(s.max_instances_per_user))}">
 			</div>
 			<div class="admin-modal-card">
+				<p>Delete logs older than (days, 0 = never)</p>
+				<input type="number" min="0" max="3650" id="admin-setting-log-retention" value="${esc(String(s.log_retention_days))}">
+			</div>
+			<div class="admin-modal-card">
 				<p>Minimum password length</p>
 				<input type="number" min="1" max="128" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
 			</div>
@@ -2122,6 +2126,7 @@ function SaveAdminSettings()
 		"theme_tint": val("tint").value,
 		"image_pull_interval": parseInt(val("pull-interval").value, 10),
 		"max_instances_per_user": parseInt(val("max-instances").value, 10),
+		"log_retention_days": parseInt(val("log-retention").value, 10),
 		"password_min_length": parseInt(val("password-min").value, 10),
 		"password_require_upper": val("password-upper").checked,
 		"password_require_lower": val("password-lower").checked,

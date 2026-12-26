@@ -11,16 +11,20 @@ from utils.logger import delete_old_logs
 def loop(app):
 	"""Runs for as long as the server does: pulls images and deletes old logs"""
 	last_pull = last_cleanup = 0
+	retention = None
 	failing = set()
 	while True:
 		time.sleep(5)
 		try:
 			with app.app_context():
-				if time.time() - last_cleanup >= 86400:
+				settings = utils.settings.get_all()  # re-read so admin changes apply live
+				if time.time() - last_cleanup >= 86400 or settings["log_retention_days"] != retention:
 					last_cleanup = time.time()
+					retention = settings["log_retention_days"]
 					failing.clear()  # log images that still fail once a day
-					delete_old_logs()
-				interval = utils.settings.get("image_pull_interval")  # re-read so admin changes apply live
+					if retention > 0:
+						delete_old_logs(retention)
+				interval = settings["image_pull_interval"]
 				if interval > 0 and time.time() - last_pull >= interval:
 					last_pull = time.time()
 					pull_images(failing)
