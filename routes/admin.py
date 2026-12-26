@@ -1,7 +1,8 @@
 import platform
 import sys
 import os
-from flask import Blueprint, jsonify, request
+import threading
+from flask import Blueprint, current_app, jsonify, request
 from flask_login import login_required, current_user
 from sqlalchemy.sql import func
 from __init__ import db, bcrypt, __version__
@@ -9,7 +10,7 @@ from models.user import User, Group
 from models.droplet import Droplet, DropletInstance
 from models.registry import Registry
 from models.log import Log
-from utils.permissions import Permissions
+from utils.permissions import Permissions, can_grant, group_permissions
 from utils.logger import log
 import utils.docker
 import utils.settings
@@ -27,6 +28,16 @@ def fetch_registry(url):
 	except Exception as e:
 		log("ERROR", f"Failed to get registry info from {url}: {e}")
 		return {"name": "Failed to get info"}, []
+
+def pull_in_background(pull, *args):
+	"""Run an image pull after the response is sent: gunicorn kills a request after 30 seconds. The result goes to the log."""
+	app = current_app._get_current_object()
+
+	def run():
+		with app.app_context():
+			pull(*args)
+
+	threading.Thread(target=run, daemon=True).start()
 
 def get_container_ip(container, droplet):
 	"""Get the IP address of a container, prioritizing the default network for nginx connectivity"""
@@ -317,15 +328,13 @@ def api_admin_delete_droplet():
 	if not droplet:
 		return jsonify({"success": False, "error": "Droplet not found"}), 404
  
-	db.session.delete(droplet)
-	db.session.commit()
- 
-	# Delete any instances of this droplet
-	instances = DropletInstance.query.filter_by(droplet_id=droplet_id).all()
-
-	for instance in instances:
+	# Delete the instances first: an instance without its droplet breaks its owner's dashboard
+	for instance in DropletInstance.query.filter_by(droplet_id=droplet_id).all():
 		utils.docker.remove_instance_runtime(instance.id)
 		db.session.delete(instance)
+		db.session.commit()
+
+	db.session.delete(droplet)
 	db.session.commit()
  
 	return jsonify({"success": True})
@@ -368,6 +377,13 @@ def api_admin_edit_user():
 	if " " in username:
 		return jsonify({"success": False, "error": "Username cannot contain spaces"}), 400
 	
+	# Checked before the user is changed. Joined and split again, so an id containing a comma cannot hide a second group
+	affected_groups = ','.join(str(group) for group in request.json.get('groups') or []).split(',')
+	if not create_new:
+		affected_groups += user.get_groups()
+	if not can_grant(current_user, group_permissions(affected_groups)):
+		return jsonify({"success": False, "error": "You cannot give or edit access that you do not have yourself"}), 403
+
 	# Convert username to lowercase for case-insensitive handling
 	user.username = username.lower()
 
@@ -431,15 +447,13 @@ def api_admin_delete_user():
 	if user.protected:
 		return jsonify({"success": False, "error": "This user is protected. Protected users cannot be deleted."}), 400
 	
-	db.session.delete(user)
-	db.session.commit()
- 
-	# Delete any instances of this user
-	instances = DropletInstance.query.filter_by(user_id=user_id).all()
-
-	for instance in instances:
+	# Delete the instances first, so none is left without an owner if this is interrupted
+	for instance in DropletInstance.query.filter_by(user_id=user_id).all():
 		utils.docker.remove_instance_runtime(instance.id)
 		db.session.delete(instance)
+		db.session.commit()
+
+	db.session.delete(user)
 	db.session.commit()
  
 	return jsonify({"success": True})
@@ -500,6 +514,11 @@ def api_admin_edit_group():
 	if not new_display_name:
 		return jsonify({"success": False, "error": "Display Name is required"}), 400
 	
+	requested_permissions = {column.name for column in Group.__table__.columns
+		if column.name.startswith('perm_') and request.json.get(column.name)}
+	if not can_grant(current_user, requested_permissions):
+		return jsonify({"success": False, "error": "You cannot give a permission that you do not have yourself"}), 403
+
 	# Check if this is a protected group and the display name is being changed
 	if not create_new and group.protected and group.display_name != new_display_name:
 		return jsonify({"success": False, "error": "Cannot change display name of protected group"}), 400
@@ -737,24 +756,14 @@ def api_admin_pull_image():
 	
 	# Handle auto-download case where registry and image are provided directly
 	if registry and image:
-		success, message = utils.docker.pull_single_image(registry, image)
-		if success:
-			return jsonify({
-				"success": True,
-				"message": message
-			})
-		else:
-			return jsonify({
-				"success": False,
-				"error": message
-			}), 500
-	
+		image_name = image
+
 	# Handle droplet_id case (existing functionality)
-	if not droplet_id:
+	elif not droplet_id:
 		return jsonify({"success": False, "error": "Droplet ID is required"}), 400
 
 	# Handle special guac droplet
-	if droplet_id == "guac":
+	elif droplet_id == "guac":
 		from __init__ import __version__
 		registry = "https://index.docker.io/v1/"
 		image_name = f"flowcaseweb/flowcase-guac:{__version__}"
@@ -770,19 +779,12 @@ def api_admin_pull_image():
 		registry = droplet.container_docker_registry
 		image_name = droplet.container_docker_image
 
-	# Pull the image
-	success, message = utils.docker.pull_single_image(registry, image_name)
-	
-	if success:
-		return jsonify({
-			"success": True,
-			"message": message
-		})
-	else:
-		return jsonify({
-			"success": False,
-			"error": message
-		}), 500
+	pull_in_background(utils.docker.pull_single_image, registry, image_name)
+
+	return jsonify({
+		"success": True,
+		"message": f"Started downloading {image_name}. Refresh the status or check the logs for progress."
+	})
 
 @admin_bp.route('/images/pull-all', methods=['POST'])
 @login_required
@@ -798,8 +800,7 @@ def api_admin_pull_all_images():
 		}), 503
 
 	try:
-		# Use existing pull_images function
-		utils.docker.pull_images()
+		pull_in_background(utils.docker.pull_images)
 		
 		return jsonify({
 			"success": True,

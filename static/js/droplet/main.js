@@ -197,33 +197,36 @@ if (!isGuacamole)
 				var downloadSection = document.getElementById('download-section');
 				downloadSection.innerHTML = '';
 
+				// File names come from the desktop, so they are only ever added as text
+				function addEntry(icon, label) {
+					var link = document.createElement('a');
+					var iconElement = document.createElement('i');
+					iconElement.className = 'fa ' + icon;
+					link.append(iconElement, ' ' + label);
+					downloadSection.append(link);
+					return link;
+				}
+
 				if (path != '' && path != '/') {
 					//get parent directory
 					var parentPath = path.split('/').slice(0, -2).join('/') + '/';
-
-					downloadSection.innerHTML += `
-					<a onclick="FetchDownloads('${parentPath}')"><i class="fa fa-arrow-left"></i> ..</a>
-					`
+					addEntry('fa-arrow-left', '..').onclick = () => FetchDownloads(parentPath);
 				}
 
 				if (downloads.length == 0) {
-					downloadSection.innerHTML += '<p>No files found.</p>';
+					downloadSection.insertAdjacentHTML('beforeend', '<p>No files found.</p>');
 					return;
 				}
 
-				for (var i = 0; i < downloads.length; i++) {
-					var download = downloads[i];
-					
+				downloads.forEach(function(download) {
 					if (download.isDirectory) {
-						downloadSection.innerHTML += `
-						<a onclick="FetchDownloads('${path + download.name}')"><i class="fa fa-folder"></i> ${download.name}</a>
-						`
+						addEntry('fa-folder', download.name).onclick = () => FetchDownloads(path + download.name);
 					} else {
-						downloadSection.innerHTML += `
-						<a download href="${download.url}"><i class="fa fa-file"></i> ${download.name}</a>
-						`
+						var link = addEntry('fa-file', download.name);
+						link.href = download.url;
+						link.download = '';
 					}
-				}
+				});
 			}
 		};
 		xhr.send();

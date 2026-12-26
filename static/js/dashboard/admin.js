@@ -1600,7 +1600,7 @@ function SaveDroplet(droplet_id = null)
 						if (pullXhr.readyState === 4) {
 							var pullJson = JSON.parse(pullXhr.responseText);
 							if (pullJson["success"] == true) {
-								CreateNotification("Docker image downloaded successfully.", "success");
+								CreateNotification(pullJson["message"], "success");
 							} else {
 								CreateNotification("Failed to download Docker image. You can download it manually from Admin → Images.", "warning");
 							}
@@ -1833,10 +1833,6 @@ function PullSingleImage(dropletId)
 			var json = JSON.parse(xhr.responseText);
 			if (json["success"] == true) {
 				CreateNotification(json["message"], "success");
-				// Refresh the status after successful download
-				setTimeout(function() {
-					FetchImageStatus();
-				}, 1000);
 			}
 			else
 			{

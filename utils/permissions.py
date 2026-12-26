@@ -32,6 +32,17 @@ class Permissions:
 				return True
 		return False 
 
+def group_permissions(group_ids):
+	"""Every permission given by at least one of these groups"""
+	from models.user import Group
+	names = [value for key, value in vars(Permissions).items() if key.isupper()]
+	groups = Group.query.filter(Group.id.in_(group_ids)).all()
+	return {name for name in names for group in groups if getattr(group, name)}
+
+def can_grant(user, permissions):
+	"""Nobody may hand out a permission they do not have themselves"""
+	return permissions <= group_permissions(user.get_groups())
+
 def can_use_droplet(user, droplet):
 	"""Admins can use every droplet; others need a group the droplet is restricted to"""
 	from models.user import Group

@@ -69,50 +69,46 @@ def request_new_instance():
 	if not can_use_droplet(current_user, droplet):
 		return jsonify({"success": False, "error": "You don't have access to this droplet"}), 403
 
-	# Per-user cap so one user cannot use up the host's resources
-	max_instances = utils.settings.get("max_instances_per_user")
-	if max_instances > 0 and DropletInstance.query.filter_by(user_id=current_user.id).count() >= max_instances:
-		return jsonify({"success": False, "error": f"You can only have {max_instances} desktops running at once. Close one first."}), 429
-
 	# Check if droplet is a guacamole droplet
 	isGuacDroplet: bool = False
 	if droplet.droplet_type in ["vnc", "rdp", "ssh"]:
 		isGuacDroplet = True
 
-	# Check if system has enough resources to request this droplet, guacamole droplets do not have resource checks
-	if not isGuacDroplet:
-		success, error = check_resources(droplet)
-		if not success:
-			return jsonify({"success": False, "error": error}), 400
- 
 	# Check if docker client is available
 	if not utils.docker.docker_client:
 		log("ERROR", "Docker client not available")
 		return jsonify({"success": False, "error": "Docker service is not available"}), 500
 
 	# Check if docker image is downloaded
-	images = utils.docker.docker_client.images.list()
-	image_name = droplet.container_docker_image
-	if droplet.container_docker_registry and "docker.io" not in droplet.container_docker_registry:
-		image_name = droplet.container_docker_registry + "/" + image_name
+	if isGuacDroplet:
+		registry, image = None, f"flowcaseweb/flowcase-guac:{__version__}"
+	else:
+		registry, image = droplet.container_docker_registry, droplet.container_docker_image
 
-	image_exists = False
-	for image in images:
-		if isGuacDroplet and f"flowcaseweb/flowcase-guac:{__version__}" in image.tags:
-			image_exists = True
-			break
-
-		if image_name in image.tags:
-			image_exists = True
-			break
-		
-	if not image_exists:
-		log("WARNING", f"Docker image {droplet.container_docker_image} not found. Please wait a few minutes and try again.")
+	if not utils.docker.check_image_exists(registry, image):
+		log("WARNING", f"Docker image {image} not found. Please wait a few minutes and try again.")
 		return jsonify({"success": False, "error": "Docker image not found. Image might still be downloading."}), 400
 
-	# Create a new instance
+	# Add the row before checking the limits: SQLite allows one writer at a time, so parallel requests count each other
 	instance = DropletInstance(droplet_id=droplet_id, user_id=current_user.id)
 	db.session.add(instance)
+	db.session.flush()
+
+	# Per-user cap so one user cannot use up the host's resources
+	max_instances = utils.settings.get("max_instances_per_user")
+	if max_instances > 0 and DropletInstance.query.filter_by(user_id=current_user.id).count() > max_instances:
+		db.session.delete(instance)
+		db.session.commit()
+		return jsonify({"success": False, "error": f"You can only have {max_instances} desktops running at once. Close one first."}), 429
+
+	# Check if system has enough resources for this droplet, guacamole droplets do not have resource checks
+	if not isGuacDroplet:
+		success, error = check_resources(droplet)
+		if not success:
+			db.session.delete(instance)
+			db.session.commit()
+			return jsonify({"success": False, "error": error}), 400
+
 	db.session.commit()
  
 	# Create a docker container
@@ -177,7 +173,7 @@ def request_new_instance():
 		# Create container with the specific network
 		if not isGuacDroplet:
 			container = utils.docker.docker_client.containers.run(
-				image=image_name,
+				image=utils.docker.full_image_name(registry, image),
 				name=name,
 				environment={"DISPLAY": ":1", "VNC_PW": instance.secret, "VNC_RESOLUTION": resolution},
 				detach=True,
@@ -188,7 +184,7 @@ def request_new_instance():
 			)
 		else: # Guacamole droplet
 			container = utils.docker.docker_client.containers.run(
-				image=f"flowcaseweb/flowcase-guac:{__version__}",
+				image=image,
 				name=name,
 				environment={"GUAC_KEY": instance.secret},
 				detach=True,
@@ -250,46 +246,8 @@ def request_new_instance():
 			db.session.commit()
 			return jsonify({"success": False, "error": "Container startup timed out"}), 500
  
-		# Create nginx config - get fresh container info and handle network name variations
-		try:
-			container = utils.docker.docker_client.containers.get(f"flowcase_generated_{instance.id}")
-			networks = container.attrs['NetworkSettings']['Networks']
-			
-			# For nginx connectivity, prioritize the default network
-			ip = None
-			
-			# First check the default network for nginx connectivity
-			if 'flowcase_default_network' in networks and networks['flowcase_default_network']['IPAddress']:
-				ip = networks['flowcase_default_network']['IPAddress']
-			
-			# If no IP found on default network, check the droplet's specified network
-			if not ip and droplet.container_network and droplet.container_network in networks:
-				if networks[droplet.container_network]['IPAddress']:
-					ip = networks[droplet.container_network]['IPAddress']
-			
-			# If still no IP found, try other network name variations
-			if not ip:
-				for network_name in ['default_network', 'bridge']:
-					if network_name in networks and networks[network_name]['IPAddress']:
-						ip = networks[network_name]['IPAddress']
-						break
-			
-			if not ip:
-				log("ERROR", f"Could not find IP address for container {name}")
-				container.remove(force=True)
-				db.session.delete(instance)
-				db.session.commit()
-				return jsonify({"success": False, "error": "Could not determine container IP address"}), 500
-				
-		except Exception as e:
-			log("ERROR", f"Error getting container network info: {str(e)}")
-			container.remove(force=True)
-			db.session.delete(instance)
-			db.session.commit()
-			return jsonify({"success": False, "error": "Failed to get container network information"}), 500
-
 		# Generate nginx configuration
-		nginx_config = generate_nginx_config(instance, droplet, ip)
+		nginx_config = generate_nginx_config(instance, droplet)
  
 		try:
 			write_nginx_config(instance, nginx_config)
@@ -317,6 +275,7 @@ def request_new_instance():
 	return jsonify({"success": True, "instance_id": instance.id})
 
 def check_resources(droplet: Droplet) -> Tuple[bool, str]:
+	"""Expects the new instance's row to be in the session already, so it is part of the totals"""
 	instances = DropletInstance.query.all()
 		
 	# Collect all droplet IDs and fetch droplets in a single query to avoid N+1 problem
@@ -336,27 +295,23 @@ def check_resources(droplet: Droplet) -> Tuple[bool, str]:
 	system_cores = os.cpu_count()
 	total_memory = psutil.virtual_memory().total / 1024 / 1024  # Convert to MB
 	
-	# Calculate what would be used after adding this droplet
-	projected_memory_usage = total_allocated_memory + droplet.container_memory
-	projected_core_usage = total_allocated_cores + droplet.container_cores
-	
 	# Apply reasonable safety margins and allow oversubscription for CPU
 	# CPU: Allow 2x oversubscription (containers share CPU efficiently via CPU shares)
 	# Memory: Use 85% of total memory to leave room for system operations
 	max_allowed_memory = total_memory * 0.85
 	max_allowed_cores = system_cores * 2.0
 	
-	if projected_memory_usage > max_allowed_memory:
-		log("ERROR", f"Insufficient memory for user {current_user.username} to request droplet {droplet.display_name} - would use {projected_memory_usage}MB of {max_allowed_memory}MB allowed")
+	if total_allocated_memory > max_allowed_memory:
+		log("ERROR", f"Insufficient memory for user {current_user.username} to request droplet {droplet.display_name} - would use {total_allocated_memory}MB of {max_allowed_memory}MB allowed")
 		return False, "Insufficient memory to start this droplet"
 	
-	if projected_core_usage > max_allowed_cores:
-		log("ERROR", f"Insufficient CPU cores for user {current_user.username} to request droplet {droplet.display_name} - would use {projected_core_usage} of {max_allowed_cores} cores allowed")
+	if total_allocated_cores > max_allowed_cores:
+		log("ERROR", f"Insufficient CPU cores for user {current_user.username} to request droplet {droplet.display_name} - would use {total_allocated_cores} of {max_allowed_cores} cores allowed")
 		return False, "Insufficient CPU cores to start this droplet"
 	
 	return True, ""
 
-def generate_nginx_config(instance: DropletInstance, droplet: Droplet, ip: str) -> str:
+def generate_nginx_config(instance: DropletInstance, droplet: Droplet) -> str:
 	authHeader = base64.b64encode(b'flowcase_user:' + instance.secret.encode()).decode('utf-8')
 	container_name = f"flowcase_generated_{instance.id}"
 	 
@@ -367,8 +322,6 @@ def generate_nginx_config(instance: DropletInstance, droplet: Droplet, ip: str) 
 
 	# Use container name instead of IP as IP address of container droplets will change after docker or system restart
 	nginx_config = nginx_config.replace("{container_name}", container_name)
-	# Keep IP replacement for backward compatibility with guac_template.conf
-	nginx_config = nginx_config.replace("{ip}", ip)
 	nginx_config = nginx_config.replace("{authHeader}", authHeader)
 	nginx_config = nginx_config.replace("{instance_id}", instance.id)
 

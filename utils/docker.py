@@ -146,6 +146,12 @@ def remove_instance_runtime(instance_id):
 	except Exception as e:
 		log("ERROR", f"Error removing nginx config for instance {instance_id}: {str(e)}")
 
+def full_image_name(registry, image):
+	"""The name Docker uses for a droplet's image; a missing tag means latest, as in docker pull"""
+	name = image if not registry or "docker.io" in registry else f"{registry.rstrip('/')}/{image}"
+	# A colon before the last slash is a registry port, not a tag
+	return name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
+
 def pull_images():
 	"""Pull all required docker images for Flowcase"""
 	if not docker_client:
@@ -170,13 +176,7 @@ def pull_images():
 			if droplet.container_docker_image is None:
 				continue
 				
-			# Construct full image name
-			if droplet.container_docker_registry and "docker.io" not in droplet.container_docker_registry:
-				registry = droplet.container_docker_registry.rstrip("/")
-				image = f"{registry}/{droplet.container_docker_image}"
-			else:
-				image = droplet.container_docker_image
-				
+			image = full_image_name(droplet.container_docker_registry, droplet.container_docker_image)
 			required_images.append({
 				"name": image,
 				"description": f"Droplet: {droplet.display_name}"
@@ -189,17 +189,7 @@ def pull_images():
 			
 			log("INFO", f"Pulling required Docker image {image_name} ({description})")
 			try:
-				# Extract tag from image name - handle multiple colons properly
-				if ":" in image_name:
-					# Split on last colon to handle image names with multiple colons
-					parts = image_name.rsplit(":", 1)
-					base_image = parts[0]
-					tag = parts[1]
-				else:
-					base_image = image_name
-					tag = "latest"
-				
-				docker_client.images.pull(base_image, tag)
+				docker_client.images.pull(image_name)
 				log("INFO", f"Successfully pulled required Docker image {image_name} ({description})")
 			except Exception as e:
 				log("ERROR", f"Error pulling required Docker image {image_name} ({description}): {e}")
@@ -215,18 +205,9 @@ def check_image_exists(registry, image_name):
 		return False
 	
 	try:
-		# Construct full image name
-		if registry and "docker.io" not in registry:
-			registry = registry.rstrip("/")
-			full_image = f"{registry}/{image_name}"
-		else:
-			full_image = image_name
-			
-		# Check if image exists locally
-		images = docker_client.images.list()
-		for image in images:
-			if full_image in image.tags:
-				return True
+		docker_client.images.get(full_image_name(registry, image_name))
+		return True
+	except docker.errors.ImageNotFound:
 		return False
 	except Exception as e:
 		log("ERROR", f"Error checking if image exists: {str(e)}")
@@ -242,25 +223,9 @@ def pull_single_image(registry, image_name):
 		if not image_name or not image_name.strip():
 			return False, "Image name cannot be empty"
 		
-		# Construct full image name
-		if registry and "docker.io" not in registry:
-			registry = registry.rstrip("/")
-			full_image = f"{registry}/{image_name}"
-		else:
-			full_image = image_name
-			
-		# Extract tag from image name - handle multiple colons properly
-		if ":" in full_image:
-			# Split on last colon to handle image names with multiple colons
-			parts = full_image.rsplit(":", 1)
-			repository = parts[0]
-			tag = parts[1]
-		else:
-			repository = full_image
-			tag = "latest"
-		
+		full_image = full_image_name(registry, image_name)
 		log("INFO", f"Manually pulling Docker image {full_image}")
-		docker_client.images.pull(repository, tag)
+		docker_client.images.pull(full_image)
 		log("INFO", f"Successfully pulled Docker image {full_image}")
 		return True, f"Successfully pulled {full_image}"
 		
@@ -293,13 +258,7 @@ def get_images_status():
 			if droplet.container_docker_image is None:
 				continue
 				
-			# Construct full image name
-			if droplet.container_docker_registry and "docker.io" not in droplet.container_docker_registry:
-				registry = droplet.container_docker_registry.rstrip("/")
-				full_image = f"{registry}/{droplet.container_docker_image}"
-			else:
-				full_image = droplet.container_docker_image
-				
+			full_image = full_image_name(droplet.container_docker_registry, droplet.container_docker_image)
 			required_images.append({
 				"id": droplet.id,
 				"name": droplet.display_name,
