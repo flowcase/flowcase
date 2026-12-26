@@ -29,6 +29,10 @@ flag are set together in that one file on purpose: with the flag on and no
 middleware, anyone could send an `X-Authentik-Username` header and log in as
 any user.
 
+Flowcase only accepts that header on requests that reach nginx from the Compose
+service named `traefik`, not from a desktop calling nginx. If you run your own
+Traefik, give its container the label `com.docker.compose.service=traefik`.
+
 ## 3. Configure Authentik
 
 Open `https://authentik.<DOMAIN>` and log in as `akadmin` (initial password
@@ -53,6 +57,9 @@ Open `https://<DOMAIN>`: you should be sent to the Authentik login.
 - **Authentik "Not Found"**: the outpost has no application assigned (step 3).
 - **Everyone can log in without Authentik**: you started with the plain
   `docker-compose.yml` only. Use both `-f` files.
+- **Flowcase login page appears after the Authentik login**: check the web logs
+  for `Ignoring X-Authentik-Username header`; the request did not come from the
+  `traefik` service (step 2).
 - **Logs**: `docker compose -f docker-compose.yml -f docker-compose.authentik.yml logs -f <service>`
 - **Back up Authentik's database**:
   `docker compose ... exec postgresql pg_dump -U authentik authentik > backup.sql`

@@ -90,6 +90,17 @@ def from_nginx():
 	except OSError:
 		return False
 
+def from_traefik():
+	"""True only if nginx got the request from the Traefik container. Only meaningful after from_nginx(): remote_addr is then the client address nginx appended."""
+	try:
+		containers = utils.docker.docker_client.containers.list(filters={"label": "com.docker.compose.service=traefik"})
+		return any(request.remote_addr == network["IPAddress"]
+			for container in containers
+			for network in container.attrs["NetworkSettings"]["Networks"].values())
+	except Exception as e:
+		log("ERROR", f"Could not look up the Traefik container: {str(e)}")
+		return False
+
 def check_external_identity():
 	"""Check if external identity is enabled and log in the user if it is"""
 	ext_identity = None
@@ -99,9 +110,9 @@ def check_external_identity():
 	if os.environ.get('FLOWCASE_TRAEFIK_AUTHENTIK') == '1':
 		# Priority: Header-based authentication via Traefik + Authentik
 		authentik_username = request.headers.get('X-Authentik-Username')
-		if authentik_username and not from_nginx():
-			# Desktop containers share the network with this app and could send the header themselves
-			log("WARNING", "Ignoring X-Authentik-Username header: request did not come from the nginx container")
+		if authentik_username and not (from_nginx() and from_traefik()):
+			# Desktop containers share the network with this app and nginx, and nginx relays the header from any client
+			log("WARNING", "Ignoring X-Authentik-Username header: request did not come from Traefik through nginx")
 			authentik_username = None
 		if authentik_username and authentik_username.strip():
 			ext_identity = authentik_username.strip()
