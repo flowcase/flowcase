@@ -10,26 +10,15 @@ Get Flowcase up and running in 5 minutes!
 
 ## Installation
 
-### Step 1: Run Installation Script
+### Step 1: Start Flowcase
 
-**Windows:**
-```powershell
-.\install.ps1
-```
-
-**Linux/Mac:**
 ```bash
-chmod +x install.sh
-./install.sh
+git clone https://github.com/flowcase/flowcase.git
+cd flowcase
+docker compose up -d
 ```
 
 ### Step 2: Wait for Services
-
-The script will:
-- Generate secure passwords
-- Create configuration files
-- Start all containers
-- Display access information
 
 **First run takes 2-5 minutes** (downloading images)
 
@@ -79,5 +68,5 @@ docker compose restart
 
 **Need help?**
 - See [SETUP.md](SETUP.md#troubleshooting) for detailed troubleshooting
-- Check [README.md](README.md) for more information
+- Check [README.md](../README.md) for more information
 

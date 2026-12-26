@@ -36,20 +36,6 @@
 
 ## Installation
 
-### Automatic Installation:
-**Windows (PowerShell):**
-```powershell
-.\install.ps1
-```
-
-**Linux/Mac:**
-```bash
-chmod +x install.sh
-./install.sh
-```
-
-### Manual Installation:
-
 ```bash
 git clone https://github.com/flowcase/flowcase.git
 cd flowcase
@@ -72,7 +58,7 @@ Images download in the background; give them a few minutes.
 
 - Flowcase mounts the Docker socket, so treat the host as trusted-only.
 - For SSO and built-in HTTPS see [docs/authentik.md](docs/authentik.md)
-  (Traefik + Authentik, optional) and the checklist in [SETUP.md](SETUP.md#production-deployment).
+  (Traefik + Authentik, optional) and the checklist in [SETUP.md](docs/SETUP.md#production-deployment).
 
 ## Production
 

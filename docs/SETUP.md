@@ -4,30 +4,12 @@ This guide provides detailed instructions for setting up Flowcase, including bot
 
 ## Table of Contents
 
-- [Quick Start](#quick-start)
 - [Prerequisites](#prerequisites)
-- [Installation Methods](#installation-methods)
+- [Installation](#installation)
 - [Configuration](#configuration)
 - [Accessing Flowcase](#accessing-flowcase)
 - [Authentik Integration (Optional)](#authentik-integration-optional)
 - [Troubleshooting](#troubleshooting)
-
-## Quick Start
-
-For the fastest setup, use our installation script:
-
-**Windows (PowerShell):**
-```powershell
-.\install.ps1
-```
-
-**Linux/Mac:**
-```bash
-chmod +x install.sh
-./install.sh
-```
-
-Or follow the [manual installation](#manual-installation) steps below.
 
 ## Prerequisites
 
@@ -50,34 +32,9 @@ Before installing Flowcase, ensure you have:
    - Linux/Mac: User in `docker` group or `sudo` access
    - Windows: Docker Desktop running with WSL2
 
-## Installation Methods
+## Installation
 
-### Automated Installation (Recommended)
-
-#### Windows
-
-1. Open PowerShell in the Flowcase directory
-2. Run the installation script:
-   ```powershell
-   .\install.ps1
-   ```
-3. Follow the prompts to configure your environment
-
-#### Linux/Mac
-
-1. Make the script executable:
-   ```bash
-   chmod +x install.sh
-   ```
-2. Run the installation script:
-   ```bash
-   ./install.sh
-   ```
-3. Follow the prompts to configure your environment
-
-### Manual Installation
-
-#### Step 1: Clone or Download Flowcase
+### Step 1: Clone or Download Flowcase
 
 If using git:
 ```bash
@@ -87,38 +44,7 @@ cd flowcase
 
 Or download and extract the repository.
 
-#### Step 2: Create Environment File
-
-Create a `.env` file in the Flowcase directory:
-
-**For Local Development:**
-```env
-DOMAIN=localhost
-ADMIN_EMAIL=admin@example.com
-CA_SERVER=https://acme-staging-v02.api.letsencrypt.org/directory
-PG_PASS=<generate-secure-password>
-AUTHENTIK_SECRET_KEY=<generate-secure-key>
-```
-
-**For Production:**
-```env
-DOMAIN=yourdomain.com
-ADMIN_EMAIL=admin@yourdomain.com
-CA_SERVER=https://acme-v02.api.letsencrypt.org/directory
-PG_PASS=<generate-secure-password>
-AUTHENTIK_SECRET_KEY=<generate-secure-key>
-```
-
-**Generate secure values:**
-```bash
-# Generate PostgreSQL password (24 characters)
-openssl rand -base64 24
-
-# Generate Authentik secret key (32 characters minimum)
-openssl rand -base64 32
-```
-
-#### Step 3: Start Flowcase
+### Step 2: Start Flowcase
 
 ```bash
 docker compose up -d
@@ -126,7 +52,7 @@ docker compose up -d
 
 The `-d` flag runs containers in detached mode (background).
 
-#### Step 4: Create the admin account
+### Step 3: Create the admin account
 
 Open `http://localhost`. On first visit Flowcase shows a setup page where you
 choose the admin username and password. Do this right after starting, since
@@ -159,13 +85,15 @@ docker compose logs -f
 The main `docker-compose.yml` includes:
 - **Flowcase Web**: Main application server
 - **Nginx**: Reverse proxy for Flowcase
+
+The optional `docker-compose.authentik.yml` adds:
 - **Traefik**: Reverse proxy and load balancer
 - **Authentik**: Identity provider (optional authentication)
 
 ### Enabling Authentik
 
 The default `docker-compose.yml` runs only Flowcase (web + nginx). Traefik and
-Authentik are an optional overlay. See [docs/authentik.md](docs/authentik.md)
+Authentik are an optional overlay. See [authentik.md](authentik.md)
 for the full steps; in short:
 
 ```bash
@@ -180,8 +108,7 @@ together, so you do not edit `docker-compose.yml` by hand.
 ### Without Authentik (Default)
 
 1. **Access the application:**
-   - HTTP: `http://localhost`
-   - HTTPS: `https://localhost` (certificate warning expected for localhost)
+   - `http://localhost` (for HTTPS, put your own reverse proxy in front or use the Authentik setup)
 
 2. **First visit:** create the admin account on the setup page, then sign in with it.
    Additional users can be added from the admin panel.
@@ -277,7 +204,7 @@ docker compose logs
 ```
 
 **Common issues:**
-- Missing environment variables: Ensure `.env` file exists with all required variables
+- Missing environment variables (Authentik setup only): Ensure `.env` file exists with all required variables
 - Port conflicts: Check if ports 80/443 are already in use
 - Insufficient resources: Ensure Docker has enough RAM/CPU allocated
 
@@ -291,7 +218,7 @@ docker compose logs
 **With Authentik:**
 - Ensure Authentik is configured (see [Authentik Integration](#authentik-integration-optional))
 - Check Authentik logs: `docker compose logs authentik_server`
-- Verify middleware is enabled in `docker-compose.yml`
+- Make sure you started with both `-f` files (see [Enabling Authentik](#enabling-authentik)). Plain `docker compose up -d` does not use Authentik
 
 ### Certificate Warnings
 
@@ -315,7 +242,11 @@ docker compose up -d
 
 This means Authentik is intercepting requests but the proxy provider isn't configured:
 1. Follow [Authentik Integration](#authentik-integration-optional) steps
-2. Or temporarily disable Authentik middleware
+2. Or go back to running without Authentik. Do not only remove the middleware: anyone could then log in as any user
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.authentik.yml down
+   docker compose up -d
+   ```
 
 ### Reset Authentik Admin Password
 

@@ -4,33 +4,14 @@ This is a quick reference guide. For detailed instructions, see [SETUP.md](SETUP
 
 ## Quick Installation
 
-### Automated (Recommended)
-
-**Windows:**
-```powershell
-.\install.ps1
-```
-
-**Linux/Mac:**
-```bash
-chmod +x install.sh
-./install.sh
-```
-
-### Manual
-
-1. **Create `.env` file:**
+1. **Download and start Flowcase:**
    ```bash
-   cp .env.example .env
-   # Edit .env with your values
-   ```
-
-2. **Start services:**
-   ```bash
+   git clone https://github.com/flowcase/flowcase.git
+   cd flowcase
    docker compose up -d
    ```
 
-3. **Access:**
+2. **Access:**
    - Open `http://localhost`
    - Create the admin account on the first-time setup page
 
@@ -38,15 +19,14 @@ chmod +x install.sh
 
 - Flowcase web application
 - Nginx reverse proxy
-- Traefik with automatic HTTPS
-- Authentik (optional authentication)
-- PostgreSQL database
-- Redis cache
+
+Single sign-on and automatic HTTPS (Traefik, Authentik, PostgreSQL and Redis) are not part of this. They are an
+optional add-on, see [authentik.md](authentik.md).
 
 ## Next Steps
 
 - Read [SETUP.md](SETUP.md) for detailed configuration
-- Configure Authentik (optional) - see SETUP.md
+- Configure Authentik (optional) - see [authentik.md](authentik.md)
 - Create your first container/droplet
 - Customize settings
 
