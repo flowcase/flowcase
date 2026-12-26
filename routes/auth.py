@@ -1,7 +1,7 @@
 import secrets
 import socket
 import os
-from flask import Blueprint, request, redirect, url_for, render_template, make_response, session, g, jsonify
+from flask import Blueprint, current_app, request, redirect, url_for, render_template, make_response, session, g, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from sqlalchemy.sql import func
 from __init__ import db, bcrypt, login_manager
@@ -103,6 +103,7 @@ def from_traefik():
 
 def check_external_identity():
 	"""Check if external identity is enabled and log in the user if it is"""
+	# Anything a visitor can trigger without logging in goes to the container log only, so it cannot fill the database
 	ext_identity = None
 	auth_method = "unknown"
 	
@@ -112,13 +113,13 @@ def check_external_identity():
 		authentik_username = request.headers.get('X-Authentik-Username')
 		if authentik_username and not (from_nginx() and from_traefik()):
 			# Desktop containers share the network with this app and nginx, and nginx relays the header from any client
-			log("WARNING", "Ignoring X-Authentik-Username header: request did not come from Traefik through nginx")
+			current_app.logger.warning("Ignoring X-Authentik-Username header: request did not come from Traefik through nginx")
 			authentik_username = None
 		if authentik_username and authentik_username.strip():
 			ext_identity = authentik_username.strip()
 			auth_method = "Traefik + Authentik header"
 		else:
-			log("WARNING", "FLOWCASE_TRAEFIK_AUTHENTIK is enabled but X-Authentik-Username header is missing or empty")
+			current_app.logger.warning("FLOWCASE_TRAEFIK_AUTHENTIK is enabled but X-Authentik-Username header is missing or empty")
 			# Fall back to environment variable method
 			ext_identity = os.environ.get('FLOWCASE_EXT_USER')
 			if ext_identity:
@@ -283,7 +284,7 @@ def droplet_connect(instance_id):
 	from utils.permissions import can_access_instance
 
 	if not current_user.is_authenticated:
-		log("WARNING", f"Droplet connection denied for instance {instance_id}: no logged-in session on the request")
+		current_app.logger.warning(f"Droplet connection denied for instance {instance_id}: no logged-in session on the request")
 		return make_response("", 401)
 
 	instance = DropletInstance.query.filter_by(id=instance_id).first()
@@ -296,7 +297,7 @@ def droplet_connect(instance_id):
 @auth_bp.route('/droplet_connect', methods=['GET'])
 def droplet_connect_legacy():
 	"""Instances created before per-instance auth still call this path; they must be recreated"""
-	log("WARNING", "Droplet connection denied: this instance's nginx config is outdated, destroy it and start a new one")
+	current_app.logger.warning("Droplet connection denied: this instance's nginx config is outdated, destroy it and start a new one")
 	return make_response("", 401)
 
 def generate_auth_token() -> str:

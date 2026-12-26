@@ -1,9 +1,7 @@
 import os
-from datetime import datetime, timedelta
 from __init__ import db
 from models.user import User, Group
 from models.registry import Registry
-from models.log import Log
 from utils.logger import log
 
 def create_default_groups():
@@ -60,10 +58,6 @@ def create_default_registry():
 def initialize_app(app):
 	"""Initialize the application for first run"""
 	with app.app_context():
-		# delete old logs, this should probably be configurable
-		Log.query.filter(Log.created_at < datetime.utcnow() - timedelta(days=30)).delete()
-		db.session.commit()
-		
 		os.makedirs("data", exist_ok=True)
 		
 		# Create the firstrun file if it doesn't exist

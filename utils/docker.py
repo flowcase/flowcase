@@ -152,8 +152,14 @@ def full_image_name(registry, image):
 	# A colon before the last slash is a registry port, not a tag
 	return name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
 
-def pull_images():
-	"""Pull all required docker images for Flowcase"""
+def pull_images(failing=None):
+	"""
+	Pull all required docker images for Flowcase. Only downloads, new versions and failures are logged.
+	The background loop passes the same set every time, so an image that keeps failing is logged once.
+	"""
+	manual = failing is None
+	if manual:
+		failing = set()
 	if not docker_client:
 		print("No Docker client available, skipping image pull")
 		return
@@ -187,14 +193,24 @@ def pull_images():
 			image_name = img_info["name"]
 			description = img_info["description"]
 			
-			log("INFO", f"Pulling required Docker image {image_name} ({description})")
 			try:
-				docker_client.images.pull(image_name)
-				log("INFO", f"Successfully pulled required Docker image {image_name} ({description})")
+				try:
+					old_id = docker_client.images.get(image_name).id
+				except docker.errors.ImageNotFound:
+					old_id = None
+					if image_name not in failing:
+						log("INFO", f"Downloading Docker image {image_name} ({description})")
+
+				if docker_client.images.pull(image_name).id != old_id:
+					log("INFO", f"Downloaded Docker image {image_name} ({description})")
+				failing.discard(image_name)
 			except Exception as e:
-				log("ERROR", f"Error pulling required Docker image {image_name} ({description}): {e}")
+				if image_name not in failing:
+					log("ERROR", f"Error pulling Docker image {image_name} ({description}): {e}")
+				failing.add(image_name)
 				
-		log("INFO", "Required image pull for Flowcase completed")
+		if manual:
+			log("INFO", "Docker image check completed")
 				
 	except Exception as e:
 		log("ERROR", f"Error in pull_images: {str(e)}")
