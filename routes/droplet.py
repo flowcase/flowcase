@@ -277,38 +277,6 @@ def reload_nginx():
 	if result.exit_code != 0:
 		log("WARNING", f"Failed to reload Nginx: {result.output.decode()}")
 
-@droplet_bp.route('/api/droplet/<int:droplet_id>/pull-image', methods=['POST'])
-@login_required
-def pull_droplet_image(droplet_id):
-	"""Manually pull a droplet's Docker image"""
-	droplet = Droplet.query.filter_by(id=droplet_id).first()
-	if not droplet:
-		return jsonify({"success": False, "error": "Droplet not found"}), 404
-
-	if not droplet.container_docker_image:
-		return jsonify({"success": False, "error": "Droplet has no Docker image configured"}), 400
-
-	# Check if docker client is available
-	if not utils.docker.docker_client:
-		log("ERROR", "Docker client not available")
-		return jsonify({"success": False, "error": "Docker service is not available"}), 500
-
-	try:
-		# Use the existing pull_single_image function
-		success, message = utils.docker.pull_single_image(
-			droplet.container_docker_registry, 
-			droplet.container_docker_image
-		)
-		
-		if success:
-			return jsonify({"success": True, "message": message})
-		else:
-			return jsonify({"success": False, "error": message}), 500
-			
-	except Exception as e:
-		log("ERROR", f"Error pulling image for droplet {droplet_id}: {str(e)}")
-		return jsonify({"success": False, "error": "Failed to pull image."}), 500
-
 def generate_guac_token(droplet: Droplet, instance: DropletInstance, credentials: dict = None) -> str:
 	"""Generate a token for the guacamole instance. `credentials` (username/password typed by the user) override the droplet's."""
 	credentials = credentials or {}
