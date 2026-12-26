@@ -170,7 +170,7 @@ function AdminChangeTab(tab, element = null)
 						<tr>
 							<td>${esc(user.username)}</td>
 							<td>${esc(user.usertype)}</td>
-							<td>${user.groups.map(group => {return group.display_name}).join(', ')}</td>
+							<td>${user.groups.map(group => esc(group.display_name)).join(', ')}</td>
 							${userInfo.permissions.perm_edit_users ? `<td class="admin-modal-table-actions">
 								<i class="fas fa-edit" onclick="ShowEditUser('${user.id}')"></i>
 								${user.protected ?
