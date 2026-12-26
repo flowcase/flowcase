@@ -155,32 +155,12 @@
     <script>
         //Retrieve stats/droplets/instances from the server and update the UI
 
-        function GetDroplets()
+        async function GetDroplets()
         {
-            var url = "/api/droplets";
-            var xhr = new XMLHttpRequest();
-            xhr.open("GET", url, true);
-            xhr.setRequestHeader("Content-Type", "application/json");
-            xhr.onreadystatechange = function () {
-                if (xhr.readyState === 4) {
-                    var json = JSON.parse(xhr.responseText);
-                    if (json["success"] == true) {
-                        UpdateDroplets(json);
-                    }
-                    else
-                    {
-                        if (json["error"] != null) {
-                            CreateNotification(json["error"], "error");
-                        }
-                        else {
-                            CreateNotification("An error occurred while retrieving the droplets. Please try again later.", "error");
-                        }
-                    }
-                }
-            };
-            xhr.send();
+            var json = await api("GET", "/api/droplets", "retrieving the droplets");
+            if (!json.success) return;
 
-            console.log("Retrieving droplets...");
+            UpdateDroplets(json);
         }
 
         function UpdateDroplets(json)
@@ -212,32 +192,12 @@
             }
         }
 
-        function GetInstances()
+        async function GetInstances()
         {
-            var url = "/api/instances";
-            var xhr = new XMLHttpRequest();
-            xhr.open("GET", url, true);
-            xhr.setRequestHeader("Content-Type", "application/json");
-            xhr.onreadystatechange = function () {
-                if (xhr.readyState === 4) {
-                    var json = JSON.parse(xhr.responseText);
-                    if (json["success"] == true) {
-                        UpdateInstances(json);
-                    }
-                    else
-                    {
-                        if (json["error"] != null) {
-                            CreateNotification(json["error"], "error");
-                        }
-                        else {
-                            CreateNotification("An error occurred while retrieving the instances. Please try again later.", "error");
-                        }
-                    }
-                }
-            };
-            xhr.send();
+            var json = await api("GET", "/api/instances", "retrieving the instances");
+            if (!json.success) return;
 
-            console.log("Retrieving instances...");
+            UpdateInstances(json);
         }
 
         function UpdateInstances(json)
@@ -369,68 +329,48 @@
         }
     </script>
     <script>
-        function RequestNewInstance(dropletID)
+        async function RequestNewInstance(dropletID)
         {
-            var url = "/api/instance/request";
-            var xhr = new XMLHttpRequest();
-            xhr.open("POST", url, true);
-            xhr.setRequestHeader("Content-Type", "application/json");
-            xhr.onreadystatechange = function () {
-                if (xhr.readyState === 4) {
-                    var json = JSON.parse(xhr.responseText);
-                    if (json["success"] == true) {
-                        window.location.href = "/droplet/" + json["instance_id"];
-                    }
-                    else
-                    {
-                        ResetModalButtons();
-                        if (json["error"] != null) {
-                            CreateNotification(json["error"], "error");
-                        }
-                        else {
-                            CreateNotification("An error occurred while requesting a new instance. Please try again later.", "error");
-                        }
-                    }
-                }
-            };
-            var data = JSON.stringify({"droplet_id": dropletID, "resolution": window.innerWidth + "x" + window.innerHeight});
-            xhr.send(data);
-
-            console.log("Requesting new instance for droplet " + dropletID + "...");
+            var json = await api("POST", "/api/instance/request", "requesting a new instance", {"droplet_id": dropletID, "resolution": window.innerWidth + "x" + window.innerHeight});
+            if (json.success) {
+                window.location.href = "/droplet/" + json["instance_id"];
+            }
+            else
+            {
+                ResetModalButtons();
+            }
         }
 
-        function RequestDestroyInstance(instanceID)
+        async function RequestDestroyInstance(instanceID)
         {
             if (!confirm("Are you sure you want to destroy this instance?")) {
                 return;
             }
-            
-            var url = "/api/instance/" + instanceID + "/destroy";
-            var xhr = new XMLHttpRequest();
-            xhr.open("POST", url, true);
-            xhr.setRequestHeader("Content-Type", "application/json");
-            xhr.onreadystatechange = function () {
-                if (xhr.readyState === 4) {
-                    var json = JSON.parse(xhr.responseText);
-                    if (json["success"] == true) {
-                        //Update instances
-                        GetInstances();
-                        CreateNotification("Instance destroyed successfully.", "success");
-                    }
-                    else
-                    {
-                        if (json["error"] != null) {
-                            CreateNotification(json["error"], "error");
-                        }
-                        else {
-                            CreateNotification("An error occurred while destroying the instance. Please try again later.", "error");
-                        }
-                    }
-                }
-            };
-            xhr.send();
 
-            console.log("Requesting to destroy instance " + instanceID + "...");
+            var json = await api("POST", "/api/instance/" + instanceID + "/destroy", "destroying the instance");
+            if (!json.success) return;
+
+            //Update instances
+            GetInstances();
+            CreateNotification("Instance destroyed successfully.", "success");
+        }
+
+        async function api(method, url, action, data)
+        {
+            var json;
+            try {
+                var response = await fetch(url, {method: method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+                // The API itself never redirects, only the login check does
+                json = response.redirected ? {"error": "You are no longer logged in. Reload the page."} : await response.json();
+            } catch (error) {
+                console.error(error); // no connection, or an error page instead of JSON
+                json = {};
+            }
+
+            if (!json.success && action) {
+                CreateNotification(json["error"] || `An error occurred while ${action}. Please try again later.`, "error");
+            }
+            return json;
         }
 
         function CreateNotification(message, type = "info")

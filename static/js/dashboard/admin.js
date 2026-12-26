@@ -519,35 +519,15 @@ function AdminChangeTab(tab, element = null)
 	}
 }
 
-function FetchAdminSystemInfo(callback)
+async function FetchAdminSystemInfo(callback)
 {
-	var url = "/api/admin/system_info";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				callback(json);
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the system information. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/system_info", "retrieving the system information");
+	if (!json.success) return;
 
-	console.log("Retrieving system information...");
+	callback(json);
 }
 
-function FetchAdminLogs(page)
+async function FetchAdminLogs(page)
 {
 	var logTypeFilter = document.getElementById('log-type-filter').value;
 	var url = "/api/admin/logs?page=" + page;
@@ -555,327 +535,146 @@ function FetchAdminLogs(page)
 	if (logTypeFilter) {
 		url += "&type=" + logTypeFilter;
 	}
+
+	var json = await api("GET", url, "retrieving logs");
+	if (!json.success) return;
+
+	// Update the logs table
+	var logsContent = document.getElementById('logs-content');
+	var logsHtml = `
+	<table class="admin-modal-table">
+		<tr>
+			<th>Time</th>
+			<th>Level</th>
+			<th>Message</th>
+		</tr>`;
+		
+	if (json.logs.length === 0) {
+		logsHtml += `
+		<tr>
+			<td colspan="3" style="text-align: center;">No logs found</td>
+		</tr>`;
+	} else {
+		json.logs.forEach(log => {
+			var levelClass = '';
+			
+			switch(log.level) {
+				case 'ERROR':
+					levelClass = 'log-error';
+					break;
+				case 'WARNING':
+					levelClass = 'log-warning';
+					break;
+				case 'INFO':
+					levelClass = 'log-info';
+					break;
+				case 'DEBUG':
+					levelClass = 'log-debug';
+					break;
+			}
+			
+			logsHtml += `
+			<tr>
+				<td>${log.created_at}</td>
+				<td class="${levelClass}">${log.level}</td>
+				<td>${esc(log.message)}</td>
+			</tr>`;
+		});
+	}
 	
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				// Update the logs table
-				var logsContent = document.getElementById('logs-content');
-				var logsHtml = `
-				<table class="admin-modal-table">
-					<tr>
-						<th>Time</th>
-						<th>Level</th>
-						<th>Message</th>
-					</tr>`;
-					
-				if (json.logs.length === 0) {
-					logsHtml += `
-					<tr>
-						<td colspan="3" style="text-align: center;">No logs found</td>
-					</tr>`;
-				} else {
-					json.logs.forEach(log => {
-						var levelClass = '';
-						
-						switch(log.level) {
-							case 'ERROR':
-								levelClass = 'log-error';
-								break;
-							case 'WARNING':
-								levelClass = 'log-warning';
-								break;
-							case 'INFO':
-								levelClass = 'log-info';
-								break;
-							case 'DEBUG':
-								levelClass = 'log-debug';
-								break;
-						}
-						
-						logsHtml += `
-						<tr>
-							<td>${log.created_at}</td>
-							<td class="${levelClass}">${log.level}</td>
-							<td>${esc(log.message)}</td>
-						</tr>`;
-					});
-				}
-				
-				logsHtml += `</table>`;
-				logsContent.innerHTML = logsHtml;
-				
-				// Update pagination
-				renderPagination('logs-pagination', json.pagination.page, json.pagination.pages, 'FetchAdminLogs');
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving logs. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	logsHtml += `</table>`;
+	logsContent.innerHTML = logsHtml;
 	
-	console.log("Retrieving logs...");
+	// Update pagination
+	renderPagination('logs-pagination', json.pagination.page, json.pagination.pages, 'FetchAdminLogs');
 }
 
-function FetchAdminUsers(callback)
+async function FetchAdminUsers(callback)
 {
-	var url = "/api/admin/users";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				admin_users = json["users"];
-				callback(json);
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the users. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/users", "retrieving the users");
+	if (!json.success) return;
 
-	console.log("Retrieving users...");
+	admin_users = json["users"];
+	callback(json);
 }
 
-function FetchAdminDroplets(callback)
+async function FetchAdminDroplets(callback)
 {
-	var url = "/api/admin/droplets";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			admin_droplets_loading = false;
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				admin_droplets = json["droplets"];
-				admin_droplets_loaded = true;
-				callback(json);
-				
-				// If there's a droplet access container visible, update it
-				if (document.getElementById('droplet-access-container')) {
-					updateDropletAccess();
-				}
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the droplets. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/droplets", "retrieving the droplets");
+	admin_droplets_loading = false;
+	if (!json.success) return;
 
-	console.log("Retrieving droplets...");
+	admin_droplets = json["droplets"];
+	admin_droplets_loaded = true;
+	callback(json);
+	
+	// If there's a droplet access container visible, update it
+	if (document.getElementById('droplet-access-container')) {
+		updateDropletAccess();
+	}
 }
 
-function FetchAdminInstances(callback)
+async function FetchAdminInstances(callback)
 {
-	var url = "/api/admin/instances";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				callback(json);
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the instances. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/instances", "retrieving the instances");
+	if (!json.success) return;
 
-	console.log("Retrieving instances...");
+	callback(json);
 }
 
-function FetchAdminNetworks(callback)
+async function FetchAdminNetworks(callback)
 {
-	var url = "/api/admin/networks";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				callback(json);
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the networks. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/networks", "retrieving the networks");
+	if (!json.success) return;
 
-	console.log("Retrieving networks...");
+	callback(json);
 }
 
-function FetchAdminGroups(callback)
+async function FetchAdminGroups(callback)
 {
-	var url = "/api/admin/groups";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				admin_groups = json["groups"];
-				callback(json);
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the groups. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/groups", "retrieving the groups");
+	if (!json.success) return;
 
-	console.log("Retrieving groups...");
+	admin_groups = json["groups"];
+	callback(json);
 }
 
-function FetchAdminRegistry(callback)
+async function FetchAdminRegistry(callback)
 {
-	var url = "/api/admin/registry";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				callback(json);
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving the registry. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+	var json = await api("GET", "/api/admin/registry", "retrieving the registry");
+	if (!json.success) return;
 
-	console.log("Retrieving registry...");
+	callback(json);
 }
 
-function AdminAddRegistry()
+async function AdminAddRegistry()
 {
-	var url = "/api/admin/registry";
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Registry added successfully.", "success");
+	var json = await api("POST", "/api/admin/registry", "adding the registry", {"url": document.getElementById('admin-registry-url').value});
+	if (!json.success) return;
 
-				//Update registry
-				FetchAdminRegistry(function(json) {
-					AdminChangeTab('registry');
-				});
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while adding the registry. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({"url": document.getElementById('admin-registry-url').value});
-	xhr.send(data);
+	CreateNotification("Registry added successfully.", "success");
 
-	console.log("Adding registry...");
+	//Update registry
+	FetchAdminRegistry(function(json) {
+		AdminChangeTab('registry');
+	});
 }
 
-function AdminDeleteRegistry(registry_id)
+async function AdminDeleteRegistry(registry_id)
 {
 	if (!confirm("Are you sure you want to delete this registry?")) {
 		return;
 	}
 
-	var url = "/api/admin/registry";
-	var xhr = new XMLHttpRequest();
-	xhr.open("DELETE", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Registry deleted successfully.", "success");
+	var json = await api("DELETE", "/api/admin/registry", "deleting the registry", {"id": registry_id});
+	if (!json.success) return;
 
-				//Update registry
-				FetchAdminRegistry(function(json) {
-					AdminChangeTab('registry');
-				});
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while deleting the registry. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({"id": registry_id});
-	xhr.send(data);
+	CreateNotification("Registry deleted successfully.", "success");
 
-	console.log("Deleting registry...");
+	//Update registry
+	FetchAdminRegistry(function(json) {
+		AdminChangeTab('registry');
+	});
 }
 
 /**
@@ -1095,92 +894,50 @@ function ShowEditUser(user_id = null)
 	updateDropletAccess();
 }
 
-function SaveUser(user_id = null)
+async function SaveUser(user_id = null)
 {
-	var url = "/api/admin/user";
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("User saved successfully.", "success");
-
-				//Logout if the current user is edited
-				if (user_id == userInfo.id) {
-					postLogout();
-				}
-				
-				//Update users
-				FetchAdminUsers(function(json) {
-					AdminChangeTab('users');
-				});
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while saving the user. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({
+	var json = await api("POST", "/api/admin/user", "saving the user", {
 		"id": user_id,
 		"username": document.getElementById('admin-edit-user-username').value,
 		"password": user_id == "null" ? document.getElementById('admin-edit-user-password').value : "",
 		"groups": Array.from(document.querySelectorAll('input[name="admin-edit-user-groups"]:checked')).map(checkbox => checkbox.value),
 		"force_password_reset": document.getElementById('admin-edit-user-force-reset').checked
 	});
-	xhr.send(data);
+	if (!json.success) return;
 
-	console.log("Saving user...");
+	CreateNotification("User saved successfully.", "success");
+
+	//Logout if the current user is edited
+	if (user_id == userInfo.id) {
+		postLogout();
+	}
+	
+	//Update users
+	FetchAdminUsers(function(json) {
+		AdminChangeTab('users');
+	});
 }
 
-function AdminDeleteUser(user_id)
+async function AdminDeleteUser(user_id)
 {
 	if (!confirm("Are you sure you want to delete this user?")) {
 		return;
 	}
 
-	var url = "/api/admin/user";
-	var xhr = new XMLHttpRequest();
-	xhr.open("DELETE", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("User deleted successfully.", "success");
+	var json = await api("DELETE", "/api/admin/user", "deleting the user", {"id": user_id});
+	if (!json.success) return;
 
-				//Logout if the current user is deleted
-				if (user_id == userInfo.id) {
-					postLogout();
-				}
+	CreateNotification("User deleted successfully.", "success");
 
-				//Update users
-				FetchAdminUsers(function(json) {
-					AdminChangeTab('users');
-				});
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while deleting the user. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({"id": user_id});
-	xhr.send(data);
+	//Logout if the current user is deleted
+	if (user_id == userInfo.id) {
+		postLogout();
+	}
 
-	console.log("Deleting user...");
+	//Update users
+	FetchAdminUsers(function(json) {
+		AdminChangeTab('users');
+	});
 }
 
 function ShowEditGroup(group_id = null)
@@ -1268,41 +1025,14 @@ function ShowEditGroup(group_id = null)
 	`;
 }
 
-function SaveGroup(group_id = null)
+async function SaveGroup(group_id = null)
 {
-	var url = "/api/admin/group";
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Group saved successfully.", "success");
-
-				//Update groups
-				FetchAdminGroups(function(json) {
-					AdminChangeTab('groups');
-				});
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while saving the group. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	
 	// Check if this is the Admin Group
 	var group = admin_groups.find(group => group.id == group_id);
 	const isAdminGroup = group_id != null && group && group.display_name === "Admin";
 	
 	// For Admin Group, ensure all permissions are enabled regardless of checkbox state
-	var data = JSON.stringify({
+	var json = await api("POST", "/api/admin/group", "saving the group", {
 		"id": group_id,
 		"display_name": document.getElementById('admin-edit-group-display-name').value,
 		"perm_admin_panel": isAdminGroup ? true : document.getElementById('admin-edit-group-can-view-admin-panel').checked,
@@ -1316,47 +1046,31 @@ function SaveGroup(group_id = null)
 		"perm_edit_instances": isAdminGroup ? true : document.getElementById('admin-edit-group-can-edit-instances').checked,
 		"perm_change_password": isAdminGroup ? true : document.getElementById('admin-edit-group-can-change-password').checked
 	});
-	xhr.send(data);
+	if (!json.success) return;
 
-	console.log("Saving group...");
+	CreateNotification("Group saved successfully.", "success");
+
+	//Update groups
+	FetchAdminGroups(function(json) {
+		AdminChangeTab('groups');
+	});
 }
 
-function AdminDeleteGroup(group_id)
+async function AdminDeleteGroup(group_id)
 {
 	if (!confirm("Are you sure you want to delete this group?")) {
 		return;
 	}
 
-	var url = "/api/admin/group";
-	var xhr = new XMLHttpRequest();
-	xhr.open("DELETE", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Group deleted successfully.", "success");
+	var json = await api("DELETE", "/api/admin/group", "deleting the group", {"id": group_id});
+	if (!json.success) return;
 
-				//Update groups
-				FetchAdminGroups(function(json) {
-					AdminChangeTab('groups');
-				});
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while deleting the group. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({"id": group_id});
-	xhr.send(data);
+	CreateNotification("Group deleted successfully.", "success");
 
-	console.log("Deleting group...");
+	//Update groups
+	FetchAdminGroups(function(json) {
+		AdminChangeTab('groups');
+	});
 }
 
 function ShowEditDropletRegistry(display_name, description, image_path, container_docker_registry, container_docker_image, selected_tag)
@@ -1573,73 +1287,15 @@ function ChangeDropletType()
 	}
 }
 
-function SaveDroplet(droplet_id = null)
+async function SaveDroplet(droplet_id = null)
 {
-	var url = "/api/admin/droplet";
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Droplet saved successfully.", "success");
-				
-				// Auto-pull the image for the new/updated droplet
-				var dockerImage = document.getElementById('admin-edit-droplet-docker-image').value;
-				var dockerRegistry = document.getElementById('admin-edit-droplet-docker-registry').value;
-				
-				
-				if (dockerImage && dockerRegistry) {					
-					// Attempt to pull the image
-					var pullUrl = "/api/admin/images/pull";
-					var pullXhr = new XMLHttpRequest();
-					pullXhr.open("POST", pullUrl, true);
-					pullXhr.setRequestHeader("Content-Type", "application/json");
-					pullXhr.onreadystatechange = function () {
-						if (pullXhr.readyState === 4) {
-							var pullJson = JSON.parse(pullXhr.responseText);
-							if (pullJson["success"] == true) {
-								CreateNotification(pullJson["message"], "success");
-							} else {
-								CreateNotification("Failed to download Docker image. You can download it manually from Admin → Images.", "warning");
-							}
-						}
-					};
-					
-					var pullData = JSON.stringify({
-						"droplet_id": json["droplet_id"] || droplet_id,
-						"registry": dockerRegistry,
-						"image": dockerImage
-					});
-					pullXhr.send(pullData);
-				}
-				
-				//Update droplets
-				FetchAdminDroplets(function(json) {
-					AdminChangeTab('droplets');
-				});
-
-				GetDroplets();
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while saving the droplet. Please try again later.", "error");
-				}
-			}
-		}
-	};
 	// Get selected groups
 	var selectedGroups = [];
 	document.querySelectorAll('input[name="admin-edit-droplet-groups"]:checked').forEach(checkbox => {
 		selectedGroups.push(checkbox.value);
 	});
 	
-	var data = JSON.stringify({
+	var json = await api("POST", "/api/admin/droplet", "saving the droplet", {
 		"id": droplet_id,
 		"display_name": document.getElementById('admin-edit-droplet-display-name').value,
 		"description": document.getElementById('admin-edit-droplet-description').value,
@@ -1657,123 +1313,94 @@ function SaveDroplet(droplet_id = null)
 		"server_password": document.getElementById('admin-edit-droplet-password').value,
 		"restricted_groups": selectedGroups
 	});
-	xhr.send(data);
+	if (!json.success) return;
 
-	console.log("Saving droplet...");
+	CreateNotification("Droplet saved successfully.", "success");
+
+	// Auto-pull the image for the new/updated droplet
+	var dockerImage = document.getElementById('admin-edit-droplet-docker-image').value;
+	var dockerRegistry = document.getElementById('admin-edit-droplet-docker-registry').value;
+
+	//Update droplets
+	FetchAdminDroplets(function(json) {
+		AdminChangeTab('droplets');
+	});
+
+	GetDroplets();
+
+	if (dockerImage && dockerRegistry) {
+		var pull = await api("POST", "/api/admin/images/pull", null, {
+			"droplet_id": json["droplet_id"] || droplet_id,
+			"registry": dockerRegistry,
+			"image": dockerImage
+		});
+		if (pull.success) {
+			CreateNotification(pull["message"], "success");
+		} else {
+			CreateNotification("Failed to download Docker image. You can download it manually from Admin → Images.", "warning");
+		}
+	}
 }
 
-function AdminDeleteDroplet(droplet_id)
+async function AdminDeleteDroplet(droplet_id)
 {
 	if (!confirm("Are you sure you want to delete this droplet? All instances of this droplet will be destroyed.")) {
 		return;
 	}
 
-	var url = "/api/admin/droplet";
-	var xhr = new XMLHttpRequest();
-	xhr.open("DELETE", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Droplet deleted successfully.", "success");
-				//Update droplets
-				FetchAdminDroplets(function(json) {
-					AdminChangeTab('droplets');
-				});
+	var json = await api("DELETE", "/api/admin/droplet", "deleting the droplet", {"id": droplet_id});
+	if (!json.success) return;
 
-				GetDroplets();
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while deleting the droplet. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({"id": droplet_id});
-	xhr.send(data);
+	CreateNotification("Droplet deleted successfully.", "success");
+	//Update droplets
+	FetchAdminDroplets(function(json) {
+		AdminChangeTab('droplets');
+	});
 
-	console.log("Deleting droplet...");
+	GetDroplets();
 }
 
-function AdminDeleteInstance(instance_id)
+async function AdminDeleteInstance(instance_id)
 {
 	if (!confirm("Are you sure you want to delete this instance?")) {
 		return;
 	}
 
-	var url = "/api/admin/instance";
-	var xhr = new XMLHttpRequest();
-	xhr.open("DELETE", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification("Instance deleted successfully.", "success");
-				//Update instances
-				FetchAdminInstances(function(json) {
-					AdminChangeTab('instances');
-				});
+	var json = await api("DELETE", "/api/admin/instance", "deleting the instance", {"id": instance_id});
+	if (!json.success) return;
 
-				GetInstances();
-			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while deleting the instance. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	var data = JSON.stringify({"id": instance_id});
-	xhr.send(data);
+	CreateNotification("Instance deleted successfully.", "success");
+	//Update instances
+	FetchAdminInstances(function(json) {
+		AdminChangeTab('instances');
+	});
 
-	console.log("Deleting instance...");
+	GetInstances();
 }
 
-function FetchImageStatus()
+async function FetchImageStatus()
 {
-	var url = "/api/admin/images/status";
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				UpdateImageStatusDisplay(json["images"]);
-			}
-			else
-			{
-				var imagesContent = document.getElementById('images-content');
-				imagesContent.innerHTML = `
-				<table class="admin-modal-table">
-					<tr>
-						<th>Droplet</th>
-						<th>Image</th>
-						<th>Status</th>
-						<th>Actions</th>
-					</tr>
-					<tr>
-						<td colspan="4" style="text-align: center; color: var(--danger);">Error: ${esc(json["error"] || "Failed to load image status")}</td>
-					</tr>
-				</table>
-				`;
-			}
-		}
-	};
-	xhr.send();
-	
-	console.log("Fetching image status...");
+	var json = await api("GET", "/api/admin/images/status");
+	if (json.success) {
+		UpdateImageStatusDisplay(json["images"]);
+	}
+	else
+	{
+		var imagesContent = document.getElementById('images-content');
+		imagesContent.innerHTML = `
+		<table class="admin-modal-table">
+			<tr>
+				<th>Droplet</th>
+				<th>Image</th>
+				<th>Status</th>
+				<th>Actions</th>
+			</tr>
+			<tr>
+				<td colspan="4" style="text-align: center; color: var(--danger);">Error: ${esc(json["error"] || "Failed to load image status")}</td>
+			</tr>
+		</table>
+		`;
+	}
 }
 
 function UpdateImageStatusDisplay(images)
@@ -1816,68 +1443,38 @@ function UpdateImageStatusDisplay(images)
 	imagesContent.innerHTML = tableHtml;
 }
 
-function PullSingleImage(dropletId)
+async function PullSingleImage(dropletId)
 {
 	// Show loading state
 	var button = event.target;
 	var originalText = button.textContent;
 	button.textContent = "Downloading...";
 	button.disabled = true;
-	
-	var url = "/api/admin/images/pull";
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification(json["message"], "success");
-			}
-			else
-			{
-				CreateNotification(json["error"] || "Failed to download image", "error");
-				// Reset button state on error
-				button.textContent = originalText;
-				button.disabled = false;
-			}
-		}
-	};
-	var data = JSON.stringify({"droplet_id": dropletId});
-	xhr.send(data);
-	
-	console.log("Pulling image for droplet:", dropletId);
+
+	var json = await api("POST", "/api/admin/images/pull", "downloading the image", {"droplet_id": dropletId});
+	if (json.success) {
+		CreateNotification(json["message"], "success");
+	}
+	else
+	{
+		// Reset button state on error
+		button.textContent = originalText;
+		button.disabled = false;
+	}
 }
 
-function PullAllImages()
+async function PullAllImages()
 {
 	if (!confirm("This will download all missing Docker images. This may take a long time and use significant bandwidth. Continue?")) {
 		return;
 	}
-	
-	var url = "/api/admin/images/pull-all";
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				CreateNotification(json["message"], "success");
-				// Refresh status after a short delay
-				setTimeout(function() {
-					FetchImageStatus();
-				}, 2000);
-			}
-			else
-			{
-				CreateNotification(json["error"] || "Failed to start image downloads", "error");
-			}
-		}
-	};
-	xhr.send("{}");
-	
-	console.log("Starting download of all images...");
+
+	var json = await api("POST", "/api/admin/images/pull-all", "starting the image downloads", {});
+	if (!json.success) return;
+
+	CreateNotification(json["message"], "success");
+	// Refresh status after a short delay
+	setTimeout(FetchImageStatus, 2000);
 }
 
 function RefreshImageStatus()
@@ -1910,7 +1507,7 @@ function ShowImageLogs() {
 	}
 }
 
-function FetchImageLogs(page) {
+async function FetchImageLogs(page) {
 	// Use the dedicated image log filter, fallback to main log filter if needed
 	var imageLogTypeFilterElement = document.getElementById('image-log-type-filter');
 	var mainLogTypeFilterElement = document.getElementById('log-type-filter');
@@ -1928,75 +1525,56 @@ function FetchImageLogs(page) {
 		url += "&type=" + logTypeFilter;
 	}
 
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", url, true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState === 4) {
-			var json = JSON.parse(xhr.responseText);
-			if (json["success"] == true) {
-				var logsContent = document.getElementById('image-logs-content');
-				var logsHtml = `
-				<table class="admin-modal-table">
-					<tr>
-						<th>Time</th>
-						<th>Level</th>
-						<th>Message</th>
-					</tr>`;
-					
-				if (json.logs.length === 0) {
-					logsHtml += `
-					<tr>
-						<td colspan="3" style="text-align: center;">No logs found</td>
-					</tr>`;
-				} else {
-					json.logs.forEach(log => {
-						var levelClass = '';
-						
-						switch(log.level) {
-							case 'ERROR':
-								levelClass = 'log-error';
-								break;
-							case 'WARNING':
-								levelClass = 'log-warning';
-								break;
-							case 'INFO':
-								levelClass = 'log-info';
-								break;
-							case 'DEBUG':
-								levelClass = 'log-debug';
-								break;
-						}
-						
-						logsHtml += `
-						<tr>
-							<td>${log.created_at}</td>
-							<td class="${levelClass}">${log.level}</td>
-							<td>${esc(log.message)}</td>
-						</tr>`;
-					});
-				}
-				
-				logsHtml += `</table>`;
-				logsContent.innerHTML = logsHtml;
-				
-				// Update pagination
-				renderPagination('image-logs-pagination', json.pagination.page, json.pagination.pages, 'FetchImageLogs');
+	var json = await api("GET", url, "retrieving image logs");
+	if (!json.success) return;
+
+	var logsContent = document.getElementById('image-logs-content');
+	var logsHtml = `
+	<table class="admin-modal-table">
+		<tr>
+			<th>Time</th>
+			<th>Level</th>
+			<th>Message</th>
+		</tr>`;
+		
+	if (json.logs.length === 0) {
+		logsHtml += `
+		<tr>
+			<td colspan="3" style="text-align: center;">No logs found</td>
+		</tr>`;
+	} else {
+		json.logs.forEach(log => {
+			var levelClass = '';
+			
+			switch(log.level) {
+				case 'ERROR':
+					levelClass = 'log-error';
+					break;
+				case 'WARNING':
+					levelClass = 'log-warning';
+					break;
+				case 'INFO':
+					levelClass = 'log-info';
+					break;
+				case 'DEBUG':
+					levelClass = 'log-debug';
+					break;
 			}
-			else
-			{
-				if (json["error"] != null) {
-					CreateNotification(json["error"], "error");
-				}
-				else {
-					CreateNotification("An error occurred while retrieving image logs. Please try again later.", "error");
-				}
-			}
-		}
-	};
-	xhr.send();
+			
+			logsHtml += `
+			<tr>
+				<td>${log.created_at}</td>
+				<td class="${levelClass}">${log.level}</td>
+				<td>${esc(log.message)}</td>
+			</tr>`;
+		});
+	}
 	
-	console.log("Retrieving image logs...");
+	logsHtml += `</table>`;
+	logsContent.innerHTML = logsHtml;
+	
+	// Update pagination
+	renderPagination('image-logs-pagination', json.pagination.page, json.pagination.pages, 'FetchImageLogs');
 }
 
 // Reusable pagination rendering function
@@ -2068,61 +1646,53 @@ function ResetTint()
 	ApplyTint(DEFAULT_TINT);
 }
 
-function ShowAdminSettings(content)
+async function ShowAdminSettings(content)
 {
-	var xhr = new XMLHttpRequest();
-	xhr.open("GET", "/api/admin/settings", true);
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState !== 4) return;
-		var json = JSON.parse(xhr.responseText);
-		if (json["success"] != true) {
-			CreateNotification(json["error"] || "Could not load settings.", "error");
-			return;
-		}
-		var s = json["settings"];
-		var check = (id, label, key) => `
-			<div class="admin-modal-card">
-				<p>${label}</p>
-				<input type="checkbox" id="admin-setting-${id}" ${s[key] ? "checked" : ""}>
-			</div>`;
-		content.innerHTML = `
-			<div class="admin-modal-card">
-				<p>Color tint</p>
-				<div class="admin-tint">
-					<input type="color" id="admin-setting-tint" aria-label="Color tint" value="${esc(s.theme_tint)}" oninput="ApplyTint(this.value)">
-					<button class="button-1" onclick="ResetTint()">Use default</button>
-				</div>
+	var json = await api("GET", "/api/admin/settings", "retrieving the settings");
+	if (!json.success) return;
+
+	var s = json["settings"];
+	var check = (id, label, key) => `
+		<div class="admin-modal-card">
+			<p>${label}</p>
+			<input type="checkbox" id="admin-setting-${id}" ${s[key] ? "checked" : ""}>
+		</div>`;
+	content.innerHTML = `
+		<div class="admin-modal-card">
+			<p>Color tint</p>
+			<div class="admin-tint">
+				<input type="color" id="admin-setting-tint" aria-label="Color tint" value="${esc(s.theme_tint)}" oninput="ApplyTint(this.value)">
+				<button class="button-1" onclick="ResetTint()">Use default</button>
 			</div>
-			<div class="admin-modal-card">
-				<p>Image pull interval (seconds, 0 disables automatic pulling)</p>
-				<input type="number" min="0" max="86400" id="admin-setting-pull-interval" value="${esc(String(s.image_pull_interval))}">
-			</div>
-			<div class="admin-modal-card">
-				<p>Max desktops per user (0 = unlimited)</p>
-				<input type="number" min="0" max="1000" id="admin-setting-max-instances" value="${esc(String(s.max_instances_per_user))}">
-			</div>
-			<div class="admin-modal-card">
-				<p>Delete logs older than (days, 0 = never)</p>
-				<input type="number" min="0" max="3650" id="admin-setting-log-retention" value="${esc(String(s.log_retention_days))}">
-			</div>
-			<div class="admin-modal-card">
-				<p>Minimum password length</p>
-				<input type="number" min="1" max="128" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
-			</div>
-			${check("password-upper", "Passwords require an uppercase letter", "password_require_upper")}
-			${check("password-lower", "Passwords require a lowercase letter", "password_require_lower")}
-			${check("password-digit", "Passwords require a number", "password_require_digit")}
-			${check("password-symbol", "Passwords require a symbol", "password_require_symbol")}
-			<button class="button-1-full" onclick="SaveAdminSettings()">Save</button>
-		`;
-	};
-	xhr.send();
+		</div>
+		<div class="admin-modal-card">
+			<p>Image pull interval (seconds, 0 disables automatic pulling)</p>
+			<input type="number" min="0" max="86400" id="admin-setting-pull-interval" value="${esc(String(s.image_pull_interval))}">
+		</div>
+		<div class="admin-modal-card">
+			<p>Max desktops per user (0 = unlimited)</p>
+			<input type="number" min="0" max="1000" id="admin-setting-max-instances" value="${esc(String(s.max_instances_per_user))}">
+		</div>
+		<div class="admin-modal-card">
+			<p>Delete logs older than (days, 0 = never)</p>
+			<input type="number" min="0" max="3650" id="admin-setting-log-retention" value="${esc(String(s.log_retention_days))}">
+		</div>
+		<div class="admin-modal-card">
+			<p>Minimum password length</p>
+			<input type="number" min="1" max="128" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
+		</div>
+		${check("password-upper", "Passwords require an uppercase letter", "password_require_upper")}
+		${check("password-lower", "Passwords require a lowercase letter", "password_require_lower")}
+		${check("password-digit", "Passwords require a number", "password_require_digit")}
+		${check("password-symbol", "Passwords require a symbol", "password_require_symbol")}
+		<button class="button-1-full" onclick="SaveAdminSettings()">Save</button>
+	`;
 }
 
-function SaveAdminSettings()
+async function SaveAdminSettings()
 {
 	var val = id => document.getElementById("admin-setting-" + id);
-	var data = JSON.stringify({
+	var json = await api("POST", "/api/admin/settings", "saving the settings", {
 		"theme_tint": val("tint").value,
 		"image_pull_interval": parseInt(val("pull-interval").value, 10),
 		"max_instances_per_user": parseInt(val("max-instances").value, 10),
@@ -2133,18 +1703,8 @@ function SaveAdminSettings()
 		"password_require_digit": val("password-digit").checked,
 		"password_require_symbol": val("password-symbol").checked,
 	});
-	var xhr = new XMLHttpRequest();
-	xhr.open("POST", "/api/admin/settings", true);
-	xhr.setRequestHeader("Content-Type", "application/json");
-	xhr.onreadystatechange = function () {
-		if (xhr.readyState !== 4) return;
-		var json = JSON.parse(xhr.responseText);
-		if (json["success"] == true) {
-			savedTint = json["settings"]["theme_tint"];
-			CreateNotification("Settings saved.", "success");
-		} else {
-			CreateNotification(json["error"] || "Could not save settings.", "error");
-		}
-	};
-	xhr.send(data);
+	if (!json.success) return;
+
+	savedTint = json["settings"]["theme_tint"];
+	CreateNotification("Settings saved.", "success");
 }
