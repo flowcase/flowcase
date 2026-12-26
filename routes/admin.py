@@ -505,9 +505,15 @@ def api_admin_edit_group():
 	if not new_display_name:
 		return jsonify({"success": False, "error": "Display Name is required"}), 400
 	
-	requested_permissions = {column.name for column in Group.__table__.columns
-		if column.name.startswith('perm_') and request.json.get(column.name)}
-	if not can_grant(current_user, requested_permissions):
+	# Only what was sent changes, so a caller that does not know a permission cannot remove it
+	names = [column.name for column in Group.__table__.columns if column.name.startswith('perm_')]
+	permissions = {name: bool(request.json[name]) for name in names if name in request.json}
+	if group.protected and group.display_name == "Admin":
+		if not all(permissions.values()):
+			return jsonify({"success": False, "error": "The Admin group always has every permission"}), 400
+		# Saving also gives back any permission the group has lost
+		permissions = dict.fromkeys(names, True)
+	elif not can_grant(current_user, {name for name, value in permissions.items() if value}):
 		return jsonify({"success": False, "error": "You cannot give a permission that you do not have yourself"}), 403
 
 	# Check if this is a protected group and the display name is being changed
@@ -516,51 +522,8 @@ def api_admin_edit_group():
 		
 	group.display_name = new_display_name
  
-	group.perm_admin_panel = request.json.get('perm_admin_panel')
-	if not group.perm_admin_panel:
-		group.perm_admin_panel = False
- 
-	group.perm_view_instances = request.json.get('perm_view_instances')
-	if not group.perm_view_instances:
-		group.perm_view_instances = False
- 
-	group.perm_edit_instances = request.json.get('perm_edit_instances')
-	if not group.perm_edit_instances:
-		group.perm_edit_instances = False
- 
-	group.perm_view_users = request.json.get('perm_view_users')
-	if not group.perm_view_users:
-		group.perm_view_users = False
- 
-	group.perm_edit_users = request.json.get('perm_edit_users')
-	if not group.perm_edit_users:
-		group.perm_edit_users = False
- 
-	group.perm_view_droplets = request.json.get('perm_view_droplets')
-	if not group.perm_view_droplets:
-		group.perm_view_droplets = False
- 
-	group.perm_edit_droplets = request.json.get('perm_edit_droplets')
-	if not group.perm_edit_droplets:
-		group.perm_edit_droplets = False
-  
-	group.perm_view_registry = request.json.get('perm_view_registry')
-	if not group.perm_view_registry:
-		group.perm_view_registry = False
-  
-	group.perm_edit_registry = request.json.get('perm_edit_registry')
-	if not group.perm_edit_registry:
-		group.perm_edit_registry = False
- 
-	group.perm_view_groups = request.json.get('perm_view_groups')
-	if not group.perm_view_groups:
-		group.perm_view_groups = False
- 
-	group.perm_edit_groups = request.json.get('perm_edit_groups')
-	if not group.perm_edit_groups:
-		group.perm_edit_groups = False
-
-	group.perm_change_password = bool(request.json.get('perm_change_password'))
+	for name in names:
+		setattr(group, name, permissions.get(name, bool(getattr(group, name))))
  
 	if create_new:
 		db.session.add(group)
