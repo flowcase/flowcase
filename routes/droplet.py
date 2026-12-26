@@ -122,51 +122,38 @@ def request_new_instance():
 	else:
 		resolution = "1280x720"
   
-	# Persistent Profile using Docker volumes
-	volume_mount = None
-	if droplet.container_persistent_profile_path and droplet.container_persistent_profile_path != "" and not isGuacDroplet:
-		
-		# Generate volume name based on user, droplet, and path
-		volume_name_template = droplet.container_persistent_profile_path
-		
-		# Replace variables for volume name
-		volume_name = volume_name_template.replace("{user_id}", str(current_user.id))
-		volume_name = volume_name.replace("{user_name}", current_user.username)
-		volume_name = volume_name.replace("{droplet_id}", str(droplet_id))
-		volume_name = volume_name.replace("{droplet_name}", droplet.display_name)
-		
-		# Create a safe volume name (Docker volume names have restrictions)
-		volume_name = re.sub(r'[^a-zA-Z0-9._-]', '_', volume_name)
-		volume_name = f"flowcase_profile_{volume_name}"
-		
-		# Mount to user's home directory in container
-		container_path = "/home/flowcase-user"
-		
-		try:
+	# Every step sets the error to show if it fails; the except below cleans up for all of them
+	error = "Failed to setup persistent profile volume"
+	try:
+		# Persistent Profile using Docker volumes
+		volume_mount = None
+		if droplet.container_persistent_profile_path and not isGuacDroplet:
+			# Replace variables for volume name
+			volume_name = droplet.container_persistent_profile_path.replace("{user_id}", str(current_user.id))
+			volume_name = volume_name.replace("{user_name}", current_user.username)
+			volume_name = volume_name.replace("{droplet_id}", str(droplet_id))
+			volume_name = volume_name.replace("{droplet_name}", droplet.display_name)
+			
+			# Create a safe volume name (Docker volume names have restrictions)
+			volume_name = re.sub(r'[^a-zA-Z0-9._-]', '_', volume_name)
+			volume_name = f"flowcase_profile_{volume_name}"
+			
 			# Check if volume exists, create if not
 			try:
 				utils.docker.docker_client.volumes.get(volume_name)
 				log("INFO", f"Using existing Docker volume: {volume_name}")
 			except docker.errors.NotFound:
-				# Volume doesn't exist, create it
-				volume = utils.docker.docker_client.volumes.create(name=volume_name)
+				utils.docker.docker_client.volumes.create(name=volume_name)
 				log("INFO", f"Created new Docker volume: {volume_name}")
 			
-			# Create mount configuration for Docker volume
+			# Mount to user's home directory in container
 			volume_mount = docker.types.Mount(
-				target=container_path,
+				target="/home/flowcase-user",
 				source=volume_name,
 				type="volume"
 			)
-			
-		except Exception as e:
-			log("ERROR", f"Error setting up Docker volume {volume_name}: {str(e)}")
-			db.session.delete(instance)
-			db.session.commit()
-			return jsonify({"success": False, "error": "Failed to setup persistent profile volume"}), 500
-	
-	# Create the container
-	try:
+		
+		error = "Failed to create container."
 		# Get the appropriate network for this droplet
 		network = utils.docker.get_network_for_droplet(droplet)
 		
@@ -180,6 +167,7 @@ def request_new_instance():
 				network=network,
 				mem_limit=f"{droplet.container_memory}000000",
 				cpu_shares=int(droplet.container_cores * 1024),
+				pids_limit=4096,
 				mounts=[volume_mount] if volume_mount else None,
 			)
 		else: # Guacamole droplet
@@ -201,76 +189,28 @@ def request_new_instance():
  
 		log("INFO", f"Instance created for user {current_user.username} with droplet {droplet.display_name}")
  
-		# Wait for container to start and verify it's running with timeout
-		max_wait_time = 30  # Maximum wait time in seconds
-		check_interval = 1  # Check every 1 second
-		waited_time = 0
+		# Wait for the container to start. Must stay below gunicorn's 30 second timeout, which would skip the cleanup
+		error = "Failed to verify container status"
+		for _ in range(20):
+			time.sleep(1)
+			container.reload()
+			if container.status in ['running', 'exited', 'dead']:
+				break
 		
-		while waited_time < max_wait_time:
-			time.sleep(check_interval)
-			waited_time += check_interval
-			
-			try:
-				container.reload()
-				if container.status == 'running':
-					break
-				elif container.status in ['exited', 'dead']:
-					log("ERROR", f"Container {name} failed to start, status: {container.status}")
-					# Get container logs for debugging
-					try:
-						logs = container.logs().decode('utf-8')[-1000:]  # Last 1000 chars
-						log("ERROR", f"Container logs: {logs}")
-					except:
-						pass
-					container.remove(force=True)
-					db.session.delete(instance)
-					db.session.commit()
-					return jsonify({"success": False, "error": f"Container failed to start (status: {container.status})"}), 500
-			except Exception as e:
-				log("ERROR", f"Error checking container status: {str(e)}")
-				container.remove(force=True)
-				db.session.delete(instance)
-				db.session.commit()
-				return jsonify({"success": False, "error": "Failed to verify container status"}), 500
-		
-		# Final check if we timed out
-		if waited_time >= max_wait_time:
-			log("ERROR", f"Container {name} startup timed out after {max_wait_time} seconds")
-			try:
-				logs = container.logs().decode('utf-8')[-1000:]  # Last 1000 chars
-				log("ERROR", f"Container logs: {logs}")
-			except:
-				pass
-			container.remove(force=True)
-			db.session.delete(instance)
-			db.session.commit()
-			return jsonify({"success": False, "error": "Container startup timed out"}), 500
+		if container.status != 'running':
+			error = f"Container failed to start (status: {container.status})"
+			raise RuntimeError(f"Container logs: {container.logs().decode('utf-8', 'replace')[-800:]}")
  
-		# Generate nginx configuration
-		nginx_config = generate_nginx_config(instance, droplet)
- 
-		try:
-			write_nginx_config(instance, nginx_config)
-		except Exception as e:
-			log("ERROR", f"Error writing nginx config: {str(e)}")
-			container.remove(force=True)
-			db.session.delete(instance)
-			db.session.commit()
-			return jsonify({"success": False, "error": "Failed to write nginx configuration"}), 500
-		
+		error = "Failed to update nginx configuration"
+		write_nginx_config(instance, generate_nginx_config(instance, droplet))
 		reload_nginx()
  
 	except Exception as e:
-		log("ERROR", f"Error creating container for user {current_user.username}: {str(e)}")
-		# Cleanup on failure
-		try:
-			if 'container' in locals():
-				container.remove(force=True)
-		except:
-			pass
+		utils.docker.remove_instance_runtime(instance.id)
 		db.session.delete(instance)
 		db.session.commit()
-		return jsonify({"success": False, "error": "Failed to create container."}), 500
+		log("ERROR", f"{error} (user {current_user.username}): {str(e)}")
+		return jsonify({"success": False, "error": error}), 500
 
 	return jsonify({"success": True, "instance_id": instance.id})
 
