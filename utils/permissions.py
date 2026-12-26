@@ -47,7 +47,7 @@ def can_use_droplet(user, droplet):
 	"""Admins can use every droplet; others need a group the droplet is restricted to"""
 	from models.user import Group
 	user_groups = user.get_groups()
-	if any(g and g.display_name == "Admin" for g in (Group.query.filter_by(id=gid).first() for gid in user_groups)):
+	if any(g and g.protected and g.display_name == "Admin" for g in (Group.query.filter_by(id=gid).first() for gid in user_groups)):
 		return True
 	droplet_groups = droplet.restricted_groups.split(',') if droplet.restricted_groups else []
 	return any(gid in droplet_groups for gid in user_groups)

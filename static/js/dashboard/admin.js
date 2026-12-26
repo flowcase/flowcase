@@ -691,7 +691,7 @@ function getAccessibleDroplets(selectedGroups) {
 	const accessibleDroplets = [];
 	const isAdminSelected = selectedGroups.some(groupId => {
 		const group = admin_groups.find(g => g.id === groupId);
-		return group && group.display_name === "Admin";
+		return group && group.protected && group.display_name === "Admin";
 	});
 	
 	const isUserSelected = selectedGroups.some(groupId => {
@@ -709,7 +709,7 @@ function getAccessibleDroplets(selectedGroups) {
 		if (isAdminSelected) {
 			hasAccess = true;
 			accessGroups.push({
-				id: admin_groups.find(g => g.display_name === "Admin").id,
+				id: admin_groups.find(g => g.protected && g.display_name === "Admin").id,
 				name: "Admin",
 				reason: "Admin access"
 			});
@@ -853,7 +853,7 @@ function ShowEditUser(user_id = null)
 			${admin_groups.map(group => {
 				const isUserInGroup = user_id != null && user.groups.find(user_group => user_group.id == group.id);
 				const isAdminUser = user_id != null && user.protected; // the server keeps protected users in the Admin group
-				const isAdminGroup = group.display_name === "Admin";
+				const isAdminGroup = group.protected && group.display_name === "Admin";
 				
 				return `
 					<div class="admin-user-group-item">
@@ -955,7 +955,7 @@ function ShowEditGroup(group_id = null)
 	}
 
 	// Check if this is the Admin Group
-	const isAdminGroup = group_id != null && group.display_name === "Admin";
+	const isAdminGroup = group_id != null && group.protected && group.display_name === "Admin";
 
 	var content = document.querySelector('.admin-modal-main-content');
 	content.innerHTML = `
@@ -1039,7 +1039,7 @@ async function SaveGroup(group_id = null)
 {
 	// Check if this is the Admin Group
 	var group = admin_groups.find(group => group.id == group_id);
-	const isAdminGroup = group_id != null && group && group.display_name === "Admin";
+	const isAdminGroup = group_id != null && group && group.protected && group.display_name === "Admin";
 	
 	// For Admin Group, ensure all permissions are enabled regardless of checkbox state
 	var json = await api("POST", "/api/admin/group", "saving the group", {
