@@ -62,6 +62,7 @@ function OpenAdminPanel() {
 function CloseAdminPanel() {
 	const adminModal = document.getElementById('admin-modal');
 	adminModal.classList.remove('active');
+	ApplyTint(savedTint);
 	// Also close sidebar if it's open
 	document.querySelector('.admin-modal-content').classList.remove('sidebar-active');
 }
@@ -114,6 +115,8 @@ document.querySelector('.admin-modal-content').addEventListener('click', (e) => 
 var currentTab;
 function AdminChangeTab(tab, element = null)
 {
+	ApplyTint(savedTint);
+
 	var header = document.getElementById('admin-modal-header');
 	var subtext = document.getElementById('admin-modal-subtext');
 
@@ -465,10 +468,10 @@ function AdminChangeTab(tab, element = null)
 			subtext.innerText = "Manage Docker image downloads for droplets.";
 			
 			content.innerHTML = `
-			<div style="margin-bottom: 20px;">
+			<div class="admin-toolbar">
 				<button class="button-1-full" onclick="PullAllImages()">Download All Images</button>
-				<button class="button-1" onclick="RefreshImageStatus()" style="margin-left: 10px;">Refresh Status</button>
-				<button class="button-1" onclick="ShowImageLogs()" style="margin-left: 10px;">View Logs</button>
+				<button class="button-1" onclick="RefreshImageStatus()">Refresh Status</button>
+				<button class="button-1" onclick="ShowImageLogs()">View Logs</button>
 			</div>
 			<div id="images-content" style="width: inherit;">
 				<table class="admin-modal-table">
@@ -1761,7 +1764,7 @@ function FetchImageStatus()
 						<th>Actions</th>
 					</tr>
 					<tr>
-						<td colspan="4" style="text-align: center; color: red;">Error: ${esc(json["error"] || "Failed to load image status")}</td>
+						<td colspan="4" style="text-align: center; color: var(--danger);">Error: ${esc(json["error"] || "Failed to load image status")}</td>
 					</tr>
 				</table>
 				`;
@@ -2054,6 +2057,21 @@ function renderPagination(elementId, currentPage, totalPages, callbackFunction) 
 	pagination.innerHTML = paginationHtml;
 }
 
+const DEFAULT_TINT = "#d6f5ff";
+var savedTint = document.documentElement.style.getPropertyValue("--tint").trim() || DEFAULT_TINT;
+
+function ApplyTint(color)
+{
+	document.documentElement.style.setProperty("--tint", color);
+	document.documentElement.classList.toggle("tinted", color != DEFAULT_TINT);
+}
+
+function ResetTint()
+{
+	document.getElementById("admin-setting-tint").value = DEFAULT_TINT;
+	ApplyTint(DEFAULT_TINT);
+}
+
 function ShowAdminSettings(content)
 {
 	var xhr = new XMLHttpRequest();
@@ -2072,6 +2090,13 @@ function ShowAdminSettings(content)
 				<input type="checkbox" id="admin-setting-${id}" ${s[key] ? "checked" : ""}>
 			</div>`;
 		content.innerHTML = `
+			<div class="admin-modal-card">
+				<p>Color tint</p>
+				<div class="admin-tint">
+					<input type="color" id="admin-setting-tint" aria-label="Color tint" value="${esc(s.theme_tint)}" oninput="ApplyTint(this.value)">
+					<button class="button-1" onclick="ResetTint()">Use default</button>
+				</div>
+			</div>
 			<div class="admin-modal-card">
 				<p>Image pull interval (seconds, 0 disables automatic pulling)</p>
 				<input type="number" min="0" max="86400" id="admin-setting-pull-interval" value="${esc(String(s.image_pull_interval))}">
@@ -2098,6 +2123,7 @@ function SaveAdminSettings()
 {
 	var val = id => document.getElementById("admin-setting-" + id);
 	var data = JSON.stringify({
+		"theme_tint": val("tint").value,
 		"image_pull_interval": parseInt(val("pull-interval").value, 10),
 		"max_instances_per_user": parseInt(val("max-instances").value, 10),
 		"password_min_length": parseInt(val("password-min").value, 10),
@@ -2113,6 +2139,7 @@ function SaveAdminSettings()
 		if (xhr.readyState !== 4) return;
 		var json = JSON.parse(xhr.responseText);
 		if (json["success"] == true) {
+			savedTint = json["settings"]["theme_tint"];
 			CreateNotification("Settings saved.", "success");
 		} else {
 			CreateNotification(json["error"] || "Could not save settings.", "error");

@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if theme_tint %} class="tinted" style="--tint: {{ theme_tint }}"{% endif %}>
 	<head>
 		<link rel="icon" href="/favicon.ico">
 		<meta charset="UTF-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		{% if not theme_tint %}<meta name="theme-color" content="#0a2a44">{% endif %}
 		<meta http-equiv="X-UA-Compatible" content="ie=edge">
 		<meta name="robots" content="noindex, nofollow">
 		<title>Flowcase - 404</title>
@@ -14,7 +15,7 @@
 				display: flex;
 				justify-content: center;
 				align-items: center;
-				height: 100vh;
+				min-height: 100vh;
 			}
 
 			a {
@@ -24,11 +25,13 @@
 			
 			.card {
 				text-align: center;
+				padding: 24px 40px;
+				margin: 20px;
 			}
 		</style>
 	</head>
 	<body>
-		<div class="card">
+		<div class="card glass">
 			<h1>404</h1>
 			<p>The page you are looking for does not exist.</p>
 			<p>Return to the <a href="/">dashboard</a>.</p>

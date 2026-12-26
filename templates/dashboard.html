@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if theme_tint %} class="tinted" style="--tint: {{ theme_tint }}"{% endif %}>
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        {% if not theme_tint %}<meta name="theme-color" content="#0a2a44">{% endif %}
         <link rel="icon" href="/favicon.ico">
         <title>Flowcase - Dashboard</title>
 
@@ -45,13 +46,11 @@
     <body>
         <div class="container">
             <nav class="nav">
-                <h1>Flowcase</h1>
-                
                 <div class="nav-links">
                     {% if current_user.has_permission("perm_admin_panel") %}
                     <a href="#" onclick="OpenAdminPanel()"><i class="fas fa-cogs"></i> Admin</a>
                     {% endif %}
-                    <a href="#" class="user-link"><i class="fas fa-user"></i> {{ current_user.username }}</a>
+                    <a href="#" class="user-link"><i class="fas fa-user"></i> <span>{{ current_user.username }}</span></a>
                     <div class="user-dropdown">
                         <!-- TODO: we should have a user profile page -->
                         {% if current_user.has_permission("perm_change_password") %}
@@ -192,7 +191,7 @@
             json["droplets"].forEach(droplet => {
                 mainDiv.innerHTML += `
                 <div class="droplet" data-id="${esc(droplet.id)}" data-name="${esc(droplet.display_name)}" data-description="${esc(droplet.description)}" onclick="OpenDropletModal(this.dataset.id, this.dataset.name, this.dataset.description)">
-                    <img class="droplet-image" src="${esc(droplet.image_path ? droplet.image_path : '/static/img/droplet_default.jpg')}" alt="${esc(droplet.display_name)}">
+                    <div class="droplet-icon"><img class="droplet-image" src="${esc(droplet.image_path ? droplet.image_path : '/static/img/droplet_default.jpg')}" alt="${esc(droplet.display_name)}"></div>
                     <div class="card-content">
                         <p class="droplet-title">${esc(droplet.display_name)}</p>
                     </div>
@@ -270,7 +269,7 @@
                         </div>
                     </div>
 
-                    <img src="${esc(instance.droplet.image_path ? instance.droplet.image_path : '/static/img/droplet_default.jpg')}" alt="${esc(instance.droplet.display_name)}" class="droplet-instance-image droplet-image" onclick="ToggleInstancePopup('${instance.id}')">
+                    <div class="droplet-icon" onclick="ToggleInstancePopup('${instance.id}')"><img src="${esc(instance.droplet.image_path ? instance.droplet.image_path : '/static/img/droplet_default.jpg')}" alt="${esc(instance.droplet.display_name)}" class="droplet-image"></div>
 
                 </div>
                 `;
@@ -286,10 +285,6 @@
 
         window.onload = function() {
             UpdateAll();
-
-            setTimeout(() => {
-                document.body.classList.add('active');
-            }, 100);
         }
 
         //if the page is restored, reload the page

@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if theme_tint %} class="tinted" style="--tint: {{ theme_tint }}"{% endif %}>
     <head>
             <link rel="icon" href="/favicon.ico">
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        {% if not theme_tint %}<meta name="theme-color" content="#0a2a44">{% endif %}
         <title>Flowcase - Login</title>
 
         <link rel="stylesheet" type="text/css" href="/static/css/base.css">
@@ -13,7 +14,7 @@
     </head>
     
     <body>
-        <div class="form-container">
+        <div class="form-container glass">
             <div class="inner-content">
                 <h2>Login</h2>
                 <form class="form" action="/login" method="POST">

@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if theme_tint %} class="tinted" style="--tint: {{ theme_tint }}"{% endif %}>
 	<head>
 		<link rel="icon" href="/favicon.ico">
 		<title>Flowcase</title>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		{% if not theme_tint %}<meta name="theme-color" content="#0a2a44">{% endif %}
 
 		<link rel="stylesheet" type="text/css" href="/static/css/base.css">
 		<link rel="stylesheet" type="text/css" href="/static/css/droplet.css">

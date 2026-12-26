@@ -35,6 +35,11 @@ def create_app(config=None):
 	app.register_blueprint(admin_bp, url_prefix='/api/admin')
 	app.register_blueprint(droplet_bp)
 	
+	@app.context_processor
+	def theme():
+		from utils.settings import theme_tint
+		return {"theme_tint": theme_tint()}
+	
 	@app.errorhandler(404)
 	def page_not_found(e):
 		from flask import render_template

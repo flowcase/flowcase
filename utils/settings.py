@@ -1,3 +1,4 @@
+import re
 from __init__ import db
 from models.setting import Setting
 
@@ -10,12 +11,18 @@ SCHEMA = {
 	"password_require_lower":    (False, bool, None, None),
 	"password_require_digit":    (False, bool, None, None),
 	"password_require_symbol":   (False, bool, None, None),
+	"theme_tint":                ("#d6f5ff", str, None, None),
 }
+
+def _is_color(value):
+	return isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value) is not None
 
 def _parse(key, raw):
 	default, kind, _, _ = SCHEMA[key]
 	if kind is bool:
 		return str(raw).lower() in ("1", "true")
+	if kind is str:
+		return raw if _is_color(raw) else default
 	try:
 		return int(raw)
 	except (TypeError, ValueError):
@@ -28,6 +35,11 @@ def get_all():
 def get(key):
 	return get_all()[key]
 
+def theme_tint():
+	"""The tint picked by an admin, or None for the original colors."""
+	tint = get("theme_tint")
+	return tint if tint != SCHEMA["theme_tint"][0] else None
+
 def validate(values):
 	"""Returns (clean_values, error). Unknown keys are rejected, missing keys are left alone."""
 	clean = {}
@@ -39,6 +51,10 @@ def validate(values):
 			if not isinstance(value, bool):
 				return None, f"{key} must be true or false"
 			clean[key] = value
+		elif kind is str:
+			if not _is_color(value):
+				return None, f"{key} must be a color like #1a2b3c"
+			clean[key] = value.lower()
 		else:
 			if isinstance(value, bool) or not isinstance(value, int) and not (isinstance(value, str) and value.strip().lstrip('-').isdigit()):
 				return None, f"{key} must be a whole number"

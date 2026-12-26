@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if theme_tint %} class="tinted" style="--tint: {{ theme_tint }}"{% endif %}>
     <head>
             <link rel="icon" href="/favicon.ico">
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        {% if not theme_tint %}<meta name="theme-color" content="#0a2a44">{% endif %}
         <title>Flowcase - Setup</title>
 
         <link rel="stylesheet" type="text/css" href="/static/css/base.css">
@@ -13,10 +14,10 @@
     </head>
     
     <body>
-        <div class="form-container">
+        <div class="form-container glass">
             <div class="inner-content">
-                <h2>Welcome to Flowcase</h2>
-                <p style="color: var(--text-color-light); margin: 0 0 1.5rem 0;">Create the administrator account to get started.</p>
+                <h2>Welcome</h2>
+                <p class="form-subtext">Create the administrator account to get started.</p>
                 <form class="form" action="/setup" method="POST">
                     <div class="input-group">
                         <label for="username">Username</label>
