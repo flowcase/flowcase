@@ -245,22 +245,6 @@ def change_password():
 @auth_bp.route('/logout', methods=['POST'])
 @login_required
 def logout():
-	# Destroy all running instances for this user before logging out
-	user_instances = DropletInstance.query.filter_by(user_id=current_user.id).all()
-	for instance in user_instances:
-		utils.docker.remove_instance_runtime(instance.id)
-		db.session.delete(instance)
-
-	if user_instances:
-		db.session.commit()
-		log("INFO", f"Cleaned up {len(user_instances)} instance(s) on logout for user {current_user.username}")
-		try:
-			if utils.docker.docker_client:
-				nginx_container = utils.docker.docker_client.containers.get("flowcase-nginx")
-				nginx_container.exec_run("nginx -s reload")
-		except Exception as e:
-			log("ERROR", f"Error reloading nginx after logout cleanup: {str(e)}")
-
 	logout_user()
 	
 	# Check if Traefik + Authentik is enabled
