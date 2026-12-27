@@ -143,10 +143,8 @@ function AdminChangeTab(tab, element = null)
 			subtext.innerText = "View and manage the users of the system.";
 
 			//fetch groups as well
-			if (userInfo.permissions.perm_view_groups) {
-				FetchAdminGroups(function(json) {
-				});
-			}
+			FetchAdminGroups(function(json) {
+			});
 
 			FetchAdminUsers(function(json) {
 				content.innerHTML = ''

@@ -462,7 +462,8 @@ def api_admin_delete_user():
 @admin_bp.route('/groups', methods=['GET'])
 @login_required
 def api_admin_groups():
-	if not Permissions.check_permission(current_user.id, Permissions.VIEW_GROUPS):
+	view_groups = Permissions.check_permission(current_user.id, Permissions.VIEW_GROUPS)
+	if not (view_groups or current_user.has_permission(Permissions.VIEW_DROPLETS) or current_user.has_permission(Permissions.VIEW_USERS)):
 		return jsonify({"success": False, "error": "Unauthorized"}), 403
 
 	groups = Group.query.all()
@@ -490,7 +491,7 @@ def api_admin_groups():
 				"view_groups": group.perm_view_groups,
 				"edit_groups": group.perm_edit_groups,
 				"change_password": group.perm_change_password
-			}
+			} if view_groups else None
 		})
  
 	return jsonify(response)
