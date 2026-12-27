@@ -875,10 +875,12 @@ function ShowEditUser(user_id = null)
 		</div>
 	</div>
 
+	${user_id == null || user.usertype != "External" ? `
 	<div class="admin-modal-card">
 		<p>Require password change at next login</p>
 		<input type="checkbox" id="admin-edit-user-force-reset" ${ user_id != null && user.force_password_reset ? "checked" : "" }>
 	</div>
+	` : ""}
 
 	<div class="admin-modal-card">
 		<p>Droplet Access</p>
@@ -901,7 +903,7 @@ async function SaveUser(user_id = null)
 		"username": document.getElementById('admin-edit-user-username').value,
 		"password": user_id == "null" ? document.getElementById('admin-edit-user-password').value : "",
 		"groups": Array.from(document.querySelectorAll('input[name="admin-edit-user-groups"]:checked')).map(checkbox => checkbox.value),
-		"force_password_reset": document.getElementById('admin-edit-user-force-reset').checked
+		"force_password_reset": document.getElementById('admin-edit-user-force-reset')?.checked
 	});
 	if (!json.success) return;
 

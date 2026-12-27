@@ -406,7 +406,7 @@ def api_admin_edit_user():
 
 	user.username = username
 	user.groups = groups
-	user.force_password_reset = bool(request.json.get('force_password_reset'))
+	user.force_password_reset = user.usertype != "External" and bool(request.json.get('force_password_reset'))
 
 	# Passwords can only be set here; users change their own through /account/password
 	if create_new:
