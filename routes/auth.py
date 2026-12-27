@@ -202,7 +202,7 @@ def login():
 	remember = request.form.get('remember', False)
 	user = User.query.filter(func.lower(User.username) == func.lower(username)).first()
 	
-	if user and bcrypt.check_password_hash(user.password, password):
+	if user and bcrypt.check_password_hash(user.password, password.encode()[:72]):
 		login_user(user, remember=remember)
 
 		return redirect(url_for('auth.dashboard'))
@@ -222,7 +222,7 @@ def change_password():
 	if request.method == 'POST':
 		current_password = request.form.get('current_password', '')
 		new_password = request.form.get('new_password', '')
-		if not bcrypt.check_password_hash(current_user.password, current_password):
+		if not bcrypt.check_password_hash(current_user.password, current_password.encode()[:72]):
 			error = "Current password is incorrect."
 		elif password_error(new_password):
 			error = password_error(new_password)

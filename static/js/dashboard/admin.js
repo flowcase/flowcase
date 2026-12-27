@@ -1691,7 +1691,7 @@ async function ShowAdminSettings(content)
 		</div>
 		<div class="admin-modal-card">
 			<p>Minimum password length</p>
-			<input type="number" min="1" max="128" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
+			<input type="number" min="1" max="72" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
 		</div>
 		${check("password-upper", "Passwords require an uppercase letter", "password_require_upper")}
 		${check("password-lower", "Passwords require a lowercase letter", "password_require_lower")}

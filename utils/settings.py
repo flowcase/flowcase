@@ -7,7 +7,7 @@ SCHEMA = {
 	"image_pull_interval":       (60,    int,  0, 86400),  # seconds between image pulls, 0 = never
 	"max_instances_per_user":    (5,     int,  0, 1000),   # running instances at once, 0 = unlimited
 	"log_retention_days":        (30,    int,  0, 3650),   # older logs are deleted, 0 = never
-	"password_min_length":       (8,     int,  1, 128),
+	"password_min_length":       (8,     int,  1, 72),
 	"password_require_upper":    (False, bool, None, None),
 	"password_require_lower":    (False, bool, None, None),
 	"password_require_digit":    (False, bool, None, None),
@@ -81,6 +81,8 @@ def password_error(password):
 	password = password or ''
 	if len(password) < s["password_min_length"]:
 		return f"Password must be at least {s['password_min_length']} characters."
+	if len(password.encode()) > 72:
+		return "Password is too long. The limit is 72 characters."
 	rules = [
 		("password_require_upper", any(c.isupper() for c in password), "an uppercase letter"),
 		("password_require_lower", any(c.islower() for c in password), "a lowercase letter"),
