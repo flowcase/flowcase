@@ -1,6 +1,7 @@
 import re
 import os
 import shutil
+import threading
 import docker
 from utils.logger import log
 from __init__ import __version__
@@ -136,7 +137,10 @@ def remove_instance_runtime(instance_id):
 	"""Remove an instance's container, nginx config and viewer files. Does not touch the database row."""
 	if docker_client:
 		try:
-			docker_client.containers.get(f"flowcase_generated_{instance_id}").remove(force=True)
+			container = docker_client.containers.get(f"flowcase_generated_{instance_id}")
+			container.remove(force=True)
+			# In a thread, because deleting a large image could outlast gunicorn's 30 second timeout
+			threading.Thread(target=remove_replaced_image, args=(container.attrs["Config"]["Image"], container.attrs["Image"]), daemon=True).start()
 		except docker.errors.NotFound:
 			pass
 		except Exception as e:
@@ -156,6 +160,20 @@ def full_image_name(registry, image):
 	name = image if not registry or "docker.io" in registry else f"{registry.rstrip('/')}/{image}"
 	# A colon before the last slash is a registry port, not a tag
 	return name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
+
+def remove_replaced_image(image_name, old_id):
+	"""Delete an old version of an image once its name points to a newer one. Called after a pull and after a desktop closes."""
+	try:
+		if docker_client.images.get(image_name).id == old_id or docker_client.images.get(old_id).tags:
+			return
+		# Without force, Docker refuses while any container still uses the image
+		docker_client.images.remove(old_id)
+		print(f"Removed old version of Docker image {image_name}")
+	except docker.errors.ImageNotFound:
+		pass
+	except Exception as e:
+		if getattr(e, "status_code", None) != 409:
+			print(f"Error removing old version of Docker image {image_name}: {e}")
 
 def pull_images(failing=None):
 	"""
@@ -208,6 +226,8 @@ def pull_images(failing=None):
 
 				if docker_client.images.pull(image_name).id != old_id:
 					log("INFO", f"Downloaded Docker image {image_name} ({description})")
+					if old_id:
+						remove_replaced_image(image_name, old_id)
 				failing.discard(image_name)
 			except Exception as e:
 				if image_name not in failing:
@@ -246,7 +266,13 @@ def pull_single_image(registry, image_name):
 		
 		full_image = full_image_name(registry, image_name)
 		log("INFO", f"Manually pulling Docker image {full_image}")
+		try:
+			old_id = docker_client.images.get(full_image).id
+		except docker.errors.ImageNotFound:
+			old_id = None
 		docker_client.images.pull(full_image)
+		if old_id:
+			remove_replaced_image(full_image, old_id)
 		log("INFO", f"Successfully pulled Docker image {full_image}")
 		return True, f"Successfully pulled {full_image}"
 		
