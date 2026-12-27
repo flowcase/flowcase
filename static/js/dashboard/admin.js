@@ -238,6 +238,7 @@ function AdminChangeTab(tab, element = null)
 			var droplets = [];
 			//combine all droplets from all registries into one array and order by display name
 			json["registry"].forEach(registry => {
+				registry.droplets.forEach(droplet => droplet.registry_name = registry.info.name);
 				droplets = droplets.concat(registry.droplets);
 
 				droplets.sort((a, b) => {
@@ -253,10 +254,7 @@ function AdminChangeTab(tab, element = null)
 
 			flowcase_version = json["flowcase_version"];
 
-			//set droplet registry name
 			droplets.forEach(droplet => {
-				droplet.registry_name = json["registry"].find(registry => registry.droplets.find(d => d.id == droplet.id)).info.name;
-
 				//if tag of the flowcase version is found, set the intial tag to that, otherwise set to the first tag
 				droplet.tagdefaultindex = droplet.container_docker_tags.findIndex(tag => tag == flowcase_version);
 				if (droplet.tagdefaultindex == -1) {

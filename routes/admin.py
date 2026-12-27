@@ -24,7 +24,14 @@ def fetch_registry(url):
 		info.raise_for_status()
 		droplets = requests.get(f"{url}/droplets.json", timeout=5)
 		droplets.raise_for_status()
-		return info.json(), droplets.json()
+		info, droplets = info.json(), droplets.json()
+		if not isinstance(info, dict) or not isinstance(droplets, list):
+			raise ValueError("info.json must be an object and droplets.json a list")
+		# The Registry tab needs at least one tag to offer. One bad entry must not hide the rest
+		usable = [d for d in droplets if isinstance(d, dict) and isinstance(d.get("container_docker_tags"), list) and d["container_docker_tags"]]
+		if len(usable) < len(droplets):
+			log("WARNING", f"Skipped {len(droplets) - len(usable)} droplets without container_docker_tags in registry {url}")
+		return info, usable
 	except Exception as e:
 		log("ERROR", f"Failed to get registry info from {url}: {e}")
 		return {"name": "Failed to get info"}, []
