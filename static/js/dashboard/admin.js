@@ -1223,8 +1223,8 @@ function ShowEditDroplet(instance_id = null)
 		</div>
 
 		<div class="admin-modal-card">
-			<p>Persistant Profile Path</p>
-			<input type="text" id="admin-edit-droplet-persistent-profile" value="${esc(droplet != null ? droplet.container_persistent_profile_path ? droplet.container_persistent_profile_path : "" : "")}">
+			<p>Persistent Profile Volume</p>
+			<input type="text" id="admin-edit-droplet-persistent-profile" placeholder="e.g. {user_id}-{droplet_id}" value="${esc(droplet != null ? droplet.container_persistent_profile_path ? droplet.container_persistent_profile_path : "" : "")}">
 		</div>
 
 		<div class="admin-modal-card">
