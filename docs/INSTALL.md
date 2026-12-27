@@ -6,10 +6,13 @@ This is a quick reference guide. For detailed instructions, see [SETUP.md](SETUP
 
 1. **Download and start Flowcase:**
    ```bash
-   git clone https://github.com/flowcase/flowcase.git
+   mkdir flowcase
    cd flowcase
+   curl -fLO https://raw.githubusercontent.com/flowcase/flowcase/main/docker-compose.yml
    docker compose up -d
    ```
+
+   In Windows PowerShell, type `curl.exe` instead of `curl`.
 
 2. **Access:**
    - Open `http://localhost`

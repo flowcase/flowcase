@@ -37,10 +37,13 @@
 ## Installation
 
 ```bash
-git clone https://github.com/flowcase/flowcase.git
+mkdir flowcase
 cd flowcase
+curl -fLO https://raw.githubusercontent.com/flowcase/flowcase/main/docker-compose.yml
 docker compose up -d
 ```
+
+In Windows PowerShell, type `curl.exe` instead of `curl`.
 
 Open `http://localhost`. On first visit Flowcase asks you to create the admin account. If you want to use another port, use `FLOWCASE_PORT=8080 docker compose up -d`.
 

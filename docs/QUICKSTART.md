@@ -13,10 +13,13 @@ Get Flowcase up and running in 5 minutes!
 ### Step 1: Start Flowcase
 
 ```bash
-git clone https://github.com/flowcase/flowcase.git
+mkdir flowcase
 cd flowcase
+curl -fLO https://raw.githubusercontent.com/flowcase/flowcase/main/docker-compose.yml
 docker compose up -d
 ```
+
+In Windows PowerShell, type `curl.exe` instead of `curl`.
 
 ### Step 2: Wait for Services
 

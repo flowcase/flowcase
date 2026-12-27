@@ -8,6 +8,13 @@ Requires Docker Compose 2.24+.
 
 ## 1. Environment
 
+This setup uses several files from the repository, so clone it:
+
+```bash
+git clone https://github.com/flowcase/flowcase.git
+cd flowcase
+```
+
 Copy `.env.example` to `.env` and fill it in (`DOMAIN`, `ADMIN_EMAIL`,
 `CA_SERVER`, `PG_PASS`, `AUTHENTIK_SECRET_KEY`).
 

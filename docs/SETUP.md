@@ -34,15 +34,17 @@ Before installing Flowcase, ensure you have:
 
 ## Installation
 
-### Step 1: Clone or Download Flowcase
+### Step 1: Download the Compose file
 
-If using git:
 ```bash
-git clone https://github.com/flowcase/flowcase.git
+mkdir flowcase
 cd flowcase
+curl -fLO https://raw.githubusercontent.com/flowcase/flowcase/main/docker-compose.yml
 ```
 
-Or download and extract the repository.
+In Windows PowerShell, type `curl.exe` instead of `curl`.
+
+You only need the full repository for the [Authentik setup](authentik.md) or to build Flowcase from source.
 
 ### Step 2: Start Flowcase
 
@@ -94,7 +96,7 @@ The optional `docker-compose.authentik.yml` adds:
 
 The default `docker-compose.yml` runs only Flowcase (web + nginx). Traefik and
 Authentik are an optional overlay. See [authentik.md](authentik.md)
-for the full steps; in short:
+for the full steps. It needs the full repository, not just `docker-compose.yml`; in short:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.authentik.yml up -d
