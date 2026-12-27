@@ -173,7 +173,7 @@ if (!isGuacamole)
 	function FetchDownloads(path = '') {
 		currentDownloadPath = path;
 
-		var url = `/desktop/${instanceInfo.id}/vnc/Downloads/Downloads/` + path;
+		var url = `/desktop/${instanceInfo.id}/vnc/Downloads/Downloads/` + path.split('/').map(encodeURIComponent).join('/');
 		var xhr = new XMLHttpRequest();
 		xhr.open("GET", url, true);
 		xhr.setRequestHeader("Content-Type", "application/json");
@@ -189,7 +189,7 @@ if (!isGuacamole)
 					var aTag = aTags[i];
 					var download = {
 						name: aTag.innerText,
-						url: url + aTag.innerText,
+						url: url + encodeURIComponent(aTag.innerText),
 						isDirectory: aTag.innerText.endsWith('/')
 					};
 					downloads.push(download);
