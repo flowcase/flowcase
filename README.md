@@ -11,7 +11,7 @@
 </div>
 
 > [!CAUTION]
-> This project is still in development and is not yet ready for production use. We do not currently support upgrading from older versions. Please use with caution.
+> This project is still in development and is not yet ready for production use. Please use with caution.
 
 # What is Flowcase?
 **Flowcase** is a free and completely open-source alternative to Kasm Workspaces, enabling secure container streaming for your applications. Stream desktop applications, development environments, and more through your web browser using Docker containers.
@@ -49,6 +49,15 @@ Open `http://localhost`. On first visit Flowcase asks you to create the admin ac
 
 Then log in as `admin`, open **Registry** in the admin panel and add droplets.
 Images download in the background; give them a few minutes.
+
+## Upgrading
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Flowcase upgrades its database on start and saves a copy of the old one first. Coming from 0.4.0 or older? Read [Upgrading](docs/SETUP.md#upgrading) first.
 
 ## Documentation
 

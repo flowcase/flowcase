@@ -9,6 +9,7 @@ This guide provides detailed instructions for setting up Flowcase, including bot
 - [Configuration](#configuration)
 - [Accessing Flowcase](#accessing-flowcase)
 - [Authentik Integration (Optional)](#authentik-integration-optional)
+- [Upgrading](#upgrading)
 - [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
@@ -195,6 +196,64 @@ docker compose -f docker-compose.yml -f docker-compose.authentik.yml up -d
 1. Navigate to `https://localhost` (or your domain)
 2. You should be redirected to Authentik login
 3. After successful login, you'll access Flowcase
+
+## Upgrading
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+On start, Flowcase upgrades its database. Before that it saves the old one as `data/flowcase-before-<version>.db`. If the upgrade fails, the database stays as it was and `docker compose logs web` shows why.
+
+If you edited `nginx/default.conf` in the nginx volume and the new version changes that file, your copy is kept as `default.conf.old`. Add your changes again.
+
+### From 0.4.0
+
+Download the new `docker-compose.yml` first (see [Step 1](#step-1-download-the-compose-file)), into the same folder. Then run the commands above.
+
+If Docker says that `flowcase_default_network` has an incorrect label, close all desktops, then run `docker compose down` and `docker network rm flowcase_default_network` and start again.
+
+### From 0.2.0 or 0.3.0
+
+These versions ran as one container without Compose. Close all desktops, then remove the old container and network:
+
+```bash
+docker rm -f <old flowcase container>
+docker network rm flowcase_default_network
+```
+
+Follow [Step 1](#step-1-download-the-compose-file), then copy your old data folder in before the first start:
+
+```bash
+docker compose create
+docker compose cp /path/to/your/data/. web:/flowcase/data
+docker compose up -d
+```
+
+Versions before 0.2.0 cannot be upgraded.
+
+### After upgrading from 0.4.0 or older
+
+- Users, passwords, groups, droplets and registries are kept. Everyone can still use the droplets they could use before.
+- Desktops that were open during the upgrade no longer connect. Destroy them and start new ones.
+- If a droplet no longer starts, edit it and change its image tag to the new version.
+- Persistent profiles are now Docker volumes, so they start empty. The old files are still on the host. To move them, let the user start the droplet once and destroy it, find the new volume with `docker volume ls --filter name=flowcase_profile_`, then copy the files:
+
+  ```bash
+  docker run --rm -v /old/profile/folder:/from:ro -v <volume name>:/to alpine cp -a /from/. /to/
+  ```
+
+  In 0.2.0 the old folder is `profiles/<droplet id>/<user id>` in your data folder.
+
+### Going back
+
+Restore the saved database, then set `image:` in `docker-compose.yml` to the version you had. Changes made since the upgrade are lost, and open desktops are removed:
+
+```bash
+docker compose down
+docker compose run --rm --no-deps web cp data/flowcase-before-<version>.db data/flowcase.db
+```
 
 ## Troubleshooting
 

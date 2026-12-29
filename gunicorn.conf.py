@@ -45,6 +45,7 @@ def on_starting(server):
 	from flask import Flask
 	from utils.docker import cleanup_containers, init_docker
 	from utils.background import loop
+	from utils.upgrade import upgrade_nginx_config
 
 	init_docker()
 
@@ -56,6 +57,8 @@ def on_starting(server):
 		initialize_database_and_setup()
 	
 	cleanup_containers(temp_app)
+	with temp_app.app_context():
+		upgrade_nginx_config()
 	
 	thread = threading.Thread(target=loop, args=(temp_app,), daemon=True)
 	thread.start()
