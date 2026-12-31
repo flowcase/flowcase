@@ -1688,6 +1688,10 @@ async function ShowAdminSettings(content)
 			<input type="number" min="0" max="3650" id="admin-setting-log-retention" value="${esc(String(s.log_retention_days))}">
 		</div>
 		<div class="admin-modal-card">
+			<p>Session lifetime (minutes without activity until logout, 0 = never)</p>
+			<input type="number" min="0" max="43200" id="admin-setting-session-lifetime" value="${esc(String(s.session_lifetime_minutes))}">
+		</div>
+		<div class="admin-modal-card">
 			<p>Minimum password length</p>
 			<input type="number" min="1" max="72" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
 		</div>
@@ -1707,6 +1711,7 @@ async function SaveAdminSettings()
 		"image_pull_interval": parseInt(val("pull-interval").value, 10),
 		"max_instances_per_user": parseInt(val("max-instances").value, 10),
 		"log_retention_days": parseInt(val("log-retention").value, 10),
+		"session_lifetime_minutes": parseInt(val("session-lifetime").value, 10),
 		"password_min_length": parseInt(val("password-min").value, 10),
 		"password_require_upper": val("password-upper").checked,
 		"password_require_lower": val("password-lower").checked,

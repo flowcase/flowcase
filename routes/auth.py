@@ -1,6 +1,7 @@
 import secrets
 import socket
 import os
+import time
 from flask import Blueprint, current_app, request, redirect, url_for, render_template, make_response, session, g, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from sqlalchemy.sql import func
@@ -30,6 +31,18 @@ def setup_required():
 	_setup_complete = True
 	return False
 
+def expire_session():
+	"""Ends a login that was inactive for too long. "Remember me" and external identity log the user in again."""
+	if "_user_id" not in session:
+		session.pop("last_seen", None)  # left by a logout, would end the next login at once
+		return
+	now = int(time.time())
+	lifetime = utils.settings.get("session_lifetime_minutes") * 60
+	if lifetime > 0 and now - session.get("last_seen", now) > lifetime:
+		session.clear()
+	elif request.endpoint not in (None, 'droplet.get_droplets', 'droplet.get_instances'):
+		session["last_seen"] = now
+
 @auth_bp.before_app_request
 def before_request():
 	"""
@@ -39,6 +52,10 @@ def before_request():
 	# Nothing works until the first admin account has been created
 	if request.endpoint and not request.endpoint.startswith('static') and request.endpoint != 'auth.setup' and setup_required():
 		return redirect(url_for('auth.setup'))
+
+	# Must run before anything reads current_user
+	if not (request.endpoint and request.endpoint.startswith('static')):
+		expire_session()
 
 	# Skip authentication check for static files and certain endpoints
 	if request.endpoint and (request.endpoint.startswith('static') or

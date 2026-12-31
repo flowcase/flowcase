@@ -8,6 +8,13 @@ window.onload = function() {
 	ReloadIFrame();
 }
 
+setInterval(function() {
+	fetch(`/api/instance/${instanceInfo.id}/viewing`, {method: 'POST'}).then(function(response) {
+		// Logged out, password reset required, or the desktop is gone
+		if (response.redirected || response.status == 403 || response.status == 404) window.location.href = '/';
+	}).catch(function() {}); // no connection, try again next time
+}, 30000);
+
 function ReloadIFrame() {
 	var url = `/desktop/${instanceInfo.id}/vnc/vnc.html?`;
 	if (!isGuacamole) {

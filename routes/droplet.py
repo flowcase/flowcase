@@ -358,6 +358,15 @@ def droplet(instance_id: str):
 
 	return render_template('droplet.html', instance_id=instance_id, droplet=droplet, guacamole=using_guac, guac_token=guac_token)
 
+@droplet_bp.route('/api/instance/<string:instance_id>/viewing', methods=['POST'])
+@login_required
+def viewing_instance(instance_id: str):
+	instance = DropletInstance.query.filter_by(id=instance_id).first()
+	if not instance or not can_access_instance(current_user, instance):
+		return jsonify({"success": False, "error": "Instance not found"}), 404
+
+	return jsonify({"success": True})
+
 @droplet_bp.route('/api/instance/<string:instance_id>/guac_token', methods=['POST'])
 @login_required
 def new_guac_token(instance_id: str):
