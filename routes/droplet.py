@@ -156,10 +156,13 @@ def request_new_instance():
 			)
 		
 		error = "Failed to create container."
-		# Get the appropriate network for this droplet
-		network = utils.docker.get_network_for_droplet(droplet)
+		# Guacamole only connects to the server the admin chose, which is usually on the LAN
+		network = utils.docker.create_session_network(instance.id, can_block_lan=not isGuacDroplet)
+		if not isGuacDroplet and utils.settings.get("block_lan_access"):
+			error = "Failed to block LAN access."
+			utils.docker.set_lan_block(True)  # the rules are lost if the host's firewall was reset
+			error = "Failed to create container."
 		
-		# Create container with the specific network
 		if not isGuacDroplet:
 			container = utils.docker.docker_client.containers.create(
 				image=utils.docker.full_image_name(registry, image),
@@ -174,10 +177,8 @@ def request_new_instance():
 			)
 			error = "Failed to copy the desktop viewer from the image."
 			save_viewer_files(container, instance.id)
-			error = "Failed to start container."
-			container.start()
 		else: # Guacamole droplet
-			container = utils.docker.docker_client.containers.run(
+			container = utils.docker.docker_client.containers.create(
 				image=image,
 				name=name,
 				environment={"GUAC_KEY": instance.secret},
@@ -185,13 +186,12 @@ def request_new_instance():
 				network=network,
 			)
 		
-		# If using a non-default network, also connect to the default network for nginx connectivity
-		if network != "flowcase_default_network":
-			try:
-				default_network = utils.docker.docker_client.networks.get("flowcase_default_network")
-				default_network.connect(container.id)
-			except Exception as e:
-				log("WARNING", f"Could not connect container to default network: {str(e)}")
+		error = "Failed to connect the container to the droplet's network."
+		extra_network = utils.docker.get_network_for_droplet(droplet)
+		if extra_network:
+			utils.docker.docker_client.networks.get(extra_network).connect(container)
+		error = "Failed to start container."
+		container.start()
  
 		log("INFO", f"Instance created for user {current_user.username} with droplet {droplet.display_name}")
  
@@ -346,6 +346,14 @@ def droplet(instance_id: str):
 
 	if not can_access_instance(current_user, instance):
 		return redirect("/")
+
+	try:
+		# nginx loses these networks when its container is recreated, for example by an upgrade
+		utils.docker.connect_nginx(instance.id)
+	except docker.errors.NotFound:
+		pass  # started before desktops had their own network
+	except Exception as e:
+		log("WARNING", f"Could not connect nginx to instance {instance.id}: {str(e)}")
 
 	using_guac = False
 	guac_token = None

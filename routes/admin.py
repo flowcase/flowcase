@@ -47,12 +47,13 @@ def pull_in_background(pull, *args):
 	threading.Thread(target=run, daemon=True).start()
 
 def get_container_ip(container, droplet):
-	"""Get the IP address of a container, prioritizing the default network for nginx connectivity"""
+	"""Get the IP address of a container, prioritizing the network nginx uses"""
 	networks = container.attrs['NetworkSettings']['Networks']
 	
-	# First check the default network for nginx connectivity
-	if 'flowcase_default_network' in networks and networks['flowcase_default_network']['IPAddress']:
-		return networks['flowcase_default_network']['IPAddress']
+	# The instance's own network has the container's name. Older desktops are on the default network
+	for network_name in [container.name, 'flowcase_default_network']:
+		if network_name in networks and networks[network_name]['IPAddress']:
+			return networks[network_name]['IPAddress']
 	
 	# If not found, check the droplet's specified network
 	if droplet.container_network and droplet.container_network in networks:
@@ -851,13 +852,11 @@ def api_admin_networks():
 	try:
 		all_networks = utils.docker.list_available_networks()
 		
-		# Filter networks: only include default network and networks starting with lan_ or vlan_
+		# Filter networks: only include networks starting with lan_ or vlan_
 		filtered_networks = []
 		for network in all_networks:
 			network_name = network["name"]
-			if (network_name == "flowcase_default_network" or
-				network_name.startswith("lan_") or
-				network_name.startswith("vlan_")):
+			if network_name.startswith(("lan_", "vlan_")):
 				filtered_networks.append(network)
 		
 		return jsonify({
@@ -891,6 +890,13 @@ def api_admin_edit_settings():
 	if error:
 		return jsonify({"success": False, "error": error}), 400
 	before = utils.settings.get_all()
+	block_lan = clean.get("block_lan_access", before["block_lan_access"])
+	if block_lan != before["block_lan_access"]:
+		try:
+			utils.docker.set_lan_block(block_lan)
+		except Exception as e:
+			log("ERROR", f"Failed to change the LAN firewall rules: {str(e)}")
+			return jsonify({"success": False, "error": "Failed to change the LAN firewall rules. No settings were saved. See the logs for details."}), 500
 	utils.settings.save(clean)
 	changes = [f"{key}: {before[key]} -> {value}" for key, value in clean.items() if before[key] != value]
 	if changes:

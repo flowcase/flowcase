@@ -201,7 +201,7 @@ function AdminChangeTab(tab, element = null)
 						<th>Name</th>
 						<th>Image / IP</th>
 						<th>Groups</th>
-						<th>Network</th>
+						<th>Additional network</th>
 						${userInfo.permissions.perm_edit_droplets ? `<th>Actions</th>` : ''}
 					</tr>
 					${json["droplets"].map(droplet => `
@@ -209,7 +209,7 @@ function AdminChangeTab(tab, element = null)
 							<td><div><img src="${esc(droplet.image_path ? droplet.image_path : '/static/img/droplet_default.jpg')}"><p>${esc(droplet.display_name)}</p></div></td>
 							<td>${esc(droplet.droplet_type == "container" ? droplet.container_docker_image : droplet.server_ip)}</td>
 							<td>${displayRestrictedGroups(droplet.restricted_groups)}</td>
-							<td>${esc(droplet.container_network ? droplet.container_network : 'default')}</td>
+							<td>${esc(droplet.container_network ? droplet.container_network : 'none')}</td>
 							${userInfo.permissions.perm_edit_droplets ? `<td class="admin-modal-table-actions">
 								<i class="fas fa-edit" onclick="ShowEditDroplet('${droplet.id}')"></i>
 								<i class="fas fa-trash" onclick="AdminDeleteDroplet('${droplet.id}')"></i>
@@ -1226,9 +1226,9 @@ function ShowEditDroplet(instance_id = null)
 		</div>
 
 		<div class="admin-modal-card">
-			<p>Docker Network</p>
+			<p>Additional Docker Network</p>
 			<select id="admin-edit-droplet-network">
-				<option value="">Default Network (flowcase_default_network)</option>
+				<option value="">None</option>
 				<!-- Network options will be populated dynamically -->
 			</select>
 		</div>
@@ -1691,6 +1691,7 @@ async function ShowAdminSettings(content)
 			<p>Session lifetime (minutes without activity until logout, 0 = never)</p>
 			<input type="number" min="0" max="43200" id="admin-setting-session-lifetime" value="${esc(String(s.session_lifetime_minutes))}">
 		</div>
+		${check("block-lan", "Block desktops from the LAN and the Docker host (droplets with an additional network can still use that network)", "block_lan_access")}
 		<div class="admin-modal-card">
 			<p>Minimum password length</p>
 			<input type="number" min="1" max="72" id="admin-setting-password-min" value="${esc(String(s.password_min_length))}">
@@ -1712,6 +1713,7 @@ async function SaveAdminSettings()
 		"max_instances_per_user": parseInt(val("max-instances").value, 10),
 		"log_retention_days": parseInt(val("log-retention").value, 10),
 		"session_lifetime_minutes": parseInt(val("session-lifetime").value, 10),
+		"block_lan_access": val("block-lan").checked,
 		"password_min_length": parseInt(val("password-min").value, 10),
 		"password_require_upper": val("password-upper").checked,
 		"password_require_lower": val("password-lower").checked,

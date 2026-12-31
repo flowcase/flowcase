@@ -14,5 +14,8 @@ COPY utils /flowcase/utils
 COPY __init__.py run.py gunicorn.conf.py /flowcase/
 COPY requirements.txt /flowcase
 
+# nft applies the firewall rules for "Block desktops from the LAN"
+RUN apt-get update && apt-get install -y --no-install-recommends nftables && rm -rf /var/lib/apt/lists/*
+
 # Install Python dependencies
 RUN pip install --trusted-host pypi.python.org -r requirements.txt

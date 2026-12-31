@@ -129,7 +129,7 @@ def check_external_identity():
 		# Priority: Header-based authentication via Traefik + Authentik
 		authentik_username = request.headers.get('X-Authentik-Username')
 		if authentik_username and not (from_nginx() and from_traefik()):
-			# Desktop containers share the network with this app and nginx, and nginx relays the header from any client
+			# Desktops can reach nginx, and nginx relays the header from any client
 			current_app.logger.warning("Ignoring X-Authentik-Username header: request did not come from Traefik through nginx")
 			authentik_username = None
 		if authentik_username and authentik_username.strip():

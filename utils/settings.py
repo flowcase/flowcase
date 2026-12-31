@@ -8,6 +8,7 @@ SCHEMA = {
 	"max_instances_per_user":    (5,     int,  0, 1000),   # running instances at once, 0 = unlimited
 	"log_retention_days":        (30,    int,  0, 3650),   # older logs are deleted, 0 = never
 	"session_lifetime_minutes":  (20,    int,  0, 43200),  # logins end after this long without activity, 0 = never
+	"block_lan_access":          (False, bool, None, None),  # desktops cannot reach private addresses or the host
 	"password_min_length":       (8,     int,  1, 72),
 	"password_require_upper":    (False, bool, None, None),
 	"password_require_lower":    (False, bool, None, None),

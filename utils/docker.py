@@ -1,12 +1,35 @@
+import ipaddress
 import re
 import os
+import secrets
 import shutil
+import socket
 import threading
 import docker
 from utils.logger import log
 from __init__ import __version__
 
 docker_client = None
+
+SESSION_SUBNETS = ipaddress.ip_network("198.18.0.0/15")
+
+UNBLOCK_LAN_RULES = "table inet flowcase\ndelete table inet flowcase\n"
+BLOCK_LAN_RULES = UNBLOCK_LAN_RULES + """table inet flowcase {
+	set private {
+		type ipv4_addr
+		flags interval
+		elements = { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 }
+	}
+	chain prerouting {
+		type filter hook prerouting priority -300; policy accept;
+		iifname != "fc-*" accept
+		meta nfproto ipv6 drop
+		ip daddr @private meta l4proto { tcp, udp } th dport 53 accept
+		ip daddr @private drop
+		fib daddr type local drop
+	}
+}
+"""
 
 def init_docker():
 	global docker_client
@@ -50,6 +73,7 @@ def cleanup_containers(app=None):
 	try:
 		# Import here to avoid circular imports
 		from models.droplet import DropletInstance
+		import utils.settings
 		
 		print("Starting container cleanup and persistence check")
 		
@@ -60,6 +84,9 @@ def cleanup_containers(app=None):
 				instances = DropletInstance.query.all()
 				instance_ids = [instance.id for instance in instances]
 				print(f"Found {len(instance_ids)} active droplet instances in database")
+				# The rules are gone after a host reboot. If this fails, stopped desktops stay stopped
+				if utils.settings.get("block_lan_access"):
+					set_lan_block(True)
 		else:
 			# When called without app context, just clean up orphaned containers
 			# based on naming pattern without checking database
@@ -111,7 +138,7 @@ def cleanup_containers(app=None):
 						except Exception as e:
 							print(f"Error restarting container {container.name}: {str(e)}")
 		
-		# Drop instances whose container is gone, and nginx files without a live instance
+		# Drop instances whose container is gone, and nginx files and networks without a live instance
 		if app:
 			from __init__ import db
 			with app.app_context():
@@ -127,6 +154,12 @@ def cleanup_containers(app=None):
 						print(f"Removing stale nginx files {name}")
 						path = os.path.join(conf_dir, name)
 						shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+			with app.app_context():
+				for network in docker_client.networks.list(names=["flowcase_generated_"]):
+					instance_id = network.name.removeprefix("flowcase_generated_")
+					if instance_id not in kept_ids:
+						print(f"Removing stale network {network.name}")
+						remove_session_network(instance_id)
 
 		print(f"Container cleanup complete: {flowcase_containers} flowcase containers found, {orphaned_containers} orphaned containers removed, {restarted_containers} containers restarted")
 							
@@ -134,7 +167,7 @@ def cleanup_containers(app=None):
 		print(f"Error in container cleanup: {str(e)}")
 
 def remove_instance_runtime(instance_id):
-	"""Remove an instance's container, nginx config and viewer files. Does not touch the database row."""
+	"""Remove an instance's container, network, nginx config and viewer files. Does not touch the database row."""
 	if docker_client:
 		try:
 			container = docker_client.containers.get(f"flowcase_generated_{instance_id}")
@@ -145,6 +178,7 @@ def remove_instance_runtime(instance_id):
 			pass
 		except Exception as e:
 			log("ERROR", f"Error removing container for instance {instance_id}: {str(e)}")
+		remove_session_network(instance_id)
 	try:
 		conf = f"/flowcase/nginx/containers.d/{instance_id}.conf"
 		if os.path.exists(conf):
@@ -378,21 +412,62 @@ def list_available_networks():
 		return []
 
 def get_network_for_droplet(droplet):
-	"""Get the appropriate network for a droplet, with fallback to default"""
-	if not docker_client:
-		return "flowcase_default_network"
-	
-	# If droplet has a specific network defined, use it
-	if droplet.container_network and droplet.container_network.strip():
-		network_name = droplet.container_network.strip()
-		
-		# Check if network exists
-		if network_exists(network_name):
-			return network_name
-		else:
-			log("WARNING", f"Network {network_name} specified for droplet {droplet.display_name} not found, falling back to default")
-	
-	# Ensure the default network exists before returning it
-	ensure_default_network()
-	
-	return "flowcase_default_network"
+	"""The extra network an admin picked for a droplet, or None. Desktops always get their own network too."""
+	network_name = (droplet.container_network or "").strip()
+	# Older versions offered the default network here, which would connect the desktop to the web app
+	if not network_name or network_name == "flowcase_default_network":
+		return None
+	if network_exists(network_name):
+		return network_name
+	log("WARNING", f"Network {network_name} specified for droplet {droplet.display_name} not found, continuing without it")
+	return None
+
+def create_session_network(instance_id, can_block_lan):
+	"""Create a network for one instance and connect nginx. Returns its name, which is also the container's name."""
+	# nginx keeps its published port on the network that sorts first, so this must sort after flowcase_default_network
+	name = f"flowcase_generated_{instance_id}"
+	# BLOCK_LAN_RULES match bridges named fc-*. Linux allows 15 characters
+	options = {"com.docker.network.bridge.name": f"fc-{instance_id.replace('-', '')[:12]}"} if can_block_lan else None
+	for attempts_left in reversed(range(10)):
+		# Docker's own address pools are used up after about 30 networks
+		subnet = ipaddress.ip_network((int(SESSION_SUBNETS.network_address) + 8 * secrets.randbelow(2 ** 14), 29))
+		ipam = docker.types.IPAMConfig(pool_configs=[docker.types.IPAMPool(subnet=str(subnet))])
+		try:
+			docker_client.networks.create(name, driver="bridge", options=options, ipam=ipam)
+			break
+		except docker.errors.APIError as e:
+			if "overlap" not in str(e) or not attempts_left:
+				raise
+	connect_nginx(instance_id)
+	return name
+
+def connect_nginx(instance_id):
+	"""Let nginx reach an instance. Does nothing if it is connected already."""
+	name = f"flowcase_generated_{instance_id}"
+	nginx = docker_client.containers.get("flowcase-nginx")
+	if name not in nginx.attrs["NetworkSettings"]["Networks"]:
+		docker_client.networks.get(name).connect(nginx)
+
+def remove_session_network(instance_id):
+	try:
+		network = docker_client.networks.get(f"flowcase_generated_{instance_id}")
+		try:
+			network.disconnect("flowcase-nginx", force=True)
+		except docker.errors.APIError:
+			pass  # nginx was not connected
+		network.remove()
+	except docker.errors.NotFound:
+		pass
+	except Exception as e:
+		log("ERROR", f"Error removing network for instance {instance_id}: {str(e)}")
+
+def set_lan_block(enabled):
+	"""Add or remove the host firewall rules, for all running and future desktops. Raises if that fails."""
+	# This container cannot change the host's firewall, a short-lived one from the same image can
+	docker_client.containers.run(
+		image=docker_client.containers.get(socket.gethostname()).image.id,
+		command=["nft", BLOCK_LAN_RULES if enabled else UNBLOCK_LAN_RULES],
+		network_mode="host",
+		cap_add=["NET_ADMIN"],
+		remove=True,
+	)

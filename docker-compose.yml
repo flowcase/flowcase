@@ -21,6 +21,8 @@ services:
     image: nginx:1.28-alpine
     container_name: flowcase-nginx
     restart: unless-stopped
+    sysctls:
+      - net.ipv4.ip_forward=0
     volumes:
       - flowcase-nginx-data:/etc/nginx/conf.d
     ports:

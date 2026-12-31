@@ -106,6 +106,24 @@ docker compose -f docker-compose.yml -f docker-compose.authentik.yml up -d
 The overlay turns on the Traefik middleware and the `--traefik-authentik` flag
 together, so you do not edit `docker-compose.yml` by hand.
 
+### Desktop Isolation
+
+Every desktop gets its own Docker network, `flowcase_generated_<id>`, which only nginx joins. Desktops cannot reach each other or the web app directly. These networks use addresses from `198.18.0.0/15`.
+
+Desktops can still reach your LAN and the Docker host. To stop that, turn on **Block desktops from the LAN and the Docker host** in the admin panel under Settings. It applies at once to all desktops that have their own network, and it blocks:
+
+- `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` and `169.254.0.0/16`, except DNS (port 53), because most hosts use a DNS server on the LAN
+- every address of the Docker host
+- all IPv6
+
+It does not block:
+
+- a LAN that uses public IP addresses
+- the additional `lan_` or `vlan_` network of a droplet. Desktops that share one can also reach each other there
+- VNC, RDP and SSH droplets, which only connect to the server you set
+
+The option adds an nftables table named `flowcase` to the Docker host, so the host needs a Linux kernel with nftables.
+
 ## Accessing Flowcase
 
 ### Without Authentik (Default)
@@ -207,6 +225,10 @@ docker compose up -d
 On start, Flowcase upgrades its database. Before that it saves the old one as `data/flowcase-before-<version>.db`. If the upgrade fails, the database stays as it was and `docker compose logs web` shows why.
 
 If you edited `nginx/default.conf` in the nginx volume and the new version changes that file, your copy is kept as `default.conf.old`. Add your changes again.
+
+### To per-desktop networks
+
+Add the `sysctls` lines of the `nginx` service from the new `docker-compose.yml` to yours. They stop nginx from routing between desktops. Desktops that were open during the upgrade stay on the shared network, and the LAN option does not cover them. Destroy them and start new ones.
 
 ### From 0.4.0
 
